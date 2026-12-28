@@ -33,22 +33,29 @@
         <div class="topbar-sekolah">SMKA TUN PERAK</div>
         <div class="topbar-guru" id="top-guru"></div>
       </div>
+      <div class="topbar-jam" id="jam"></div>
     </header>
 
     <main id="view"></main>
 
     <nav class="bottom-nav" id="bottom-nav">
-      <a href="#utama" data-r="utama">Utama</a>
-      <a href="#kehadiran" data-r="kehadiran">Kehadiran</a>
-      <a href="#acara" data-r="acara">Acara</a>
-      <a href="#profil" data-r="profil">Profil</a>
+      <a href="#kehadiran" data-r="kehadiran" aria-label="Kehadiran">
+        <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M9 3v4M15 3v4M9 15l2 2 4-4"/></svg>Kehadiran</a>
+      <a href="#acara" data-r="acara" aria-label="Event">
+        <svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="16" rx="2.5"/><path d="M3.5 9.5h17M8 2.5v4M16 2.5v4"/></svg>Event</a>
+      <a href="#utama" data-r="utama" aria-label="Home">
+        <svg viewBox="0 0 24 24"><path d="M4 11l8-6.5 8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg>Home</a>
+      <a href="#laporan" data-r="laporan" aria-label="Laporan">
+        <svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Laporan</a>
+      <a href="#profil" data-r="profil" aria-label="Profil">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c1.3-3.6 4-5.5 7.5-5.5s6.2 1.9 7.5 5.5"/></svg>Profil</a>
     </nav>
 
     <div class="overlay" id="overlay"></div>
     <aside class="drawer" id="drawer" aria-label="Menu">
       <div class="profil">
         <img src="assets/logo.png" alt="">
-        <div><div style="font-size:15px;font-weight:700" id="dr-sekolah">SMKA Tun Perak</div><div class="muted" id="dr-guru"></div></div>
+        <div><div style="font-size:15px;font-weight:700">SMKA Tun Perak</div><div class="muted" id="dr-guru"></div></div>
       </div>
       <a href="#utama" data-r="utama">Laman Utama</a>
       <button class="item" id="btn-kehadiran-menu">e-Hudur <span class="chev" id="chev-kehadiran">▾</span></button>
@@ -57,7 +64,7 @@
         <a href="#analisis" data-r="analisis">Analisis e-Hudur</a>
         <a href="#buku" data-r="buku">Buku Kehadiran</a>
       </div>
-      <a href="#acara" data-r="acara">Acara</a>
+      <a href="#acara" data-r="acara">Event</a>
       <a href="#takwim" data-r="takwim">Takwim Persekolahan</a>
       <a href="#profil" data-r="profil">Profil &amp; Tema</a>
       <button class="item keluar" id="btn-keluar">Log Keluar</button>
@@ -82,6 +89,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="js/solat.js"></script>
   <script src="js/erks.js"></script>
+  <script src="js/event.js"></script>
   <script src="js/app.js"></script>
   <script>
     if ('serviceWorker' in navigator) {

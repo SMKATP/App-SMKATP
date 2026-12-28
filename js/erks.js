@@ -379,5 +379,147 @@
     muatSemula();
   }
 
-  window.ehErks = { kehadiran, buku };
+  /* ---------- Analisis e-Hudur: Harian (admin, semua staf + peta) & Individu ---------- */
+  const WARNA = { Hadir: '#34C759', Lewat: '#FF9500', 'Tak Hadir': '#FF3B30', 'Di luar': '#5856D6', 'Belum Isi': '#8E8E93', Rekod: '#007AFF' };
+  const PUSAT_JASIN = [2.3, 102.43];
+  let anSub = null, anTarikh = null, anBulan = null, anEmel = null, anPeta = null;
+
+  function petaTitik(elId, items) {
+    if (anPeta) { anPeta.remove(); anPeta = null; }
+    const el = $(elId);
+    if (!el || !window.L) return;
+    anPeta = L.map(el, { attributionControl: false });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(anPeta);
+    const titik = items.map(it => {
+      L.circleMarker([it.lat, it.lng], { radius: 8, color: '#fff', weight: 2, fillColor: it.warna, fillOpacity: 1 })
+        .addTo(anPeta).bindTooltip(esc(it.teks));
+      return [it.lat, it.lng];
+    });
+    if (titik.length) anPeta.fitBounds(titik, { padding: [24, 24], maxZoom: 17 });
+    else anPeta.setView(PUSAT_JASIN, 13);
+  }
+
+  function legendaStatus() {
+    return ['Hadir', 'Lewat', 'Tak Hadir', 'Di luar', 'Belum Isi'].map(s =>
+      `<span><i class="titik-kat" style="background:${WARNA[s]}"></i>${s}</span>`).join('');
+  }
+
+  function analisis() {
+    const p = ctx().profil;
+    if (!anSub) anSub = p.isAdmin ? 'harian' : 'individu';
+    if (!p.isAdmin) anSub = 'individu';
+    if (!anTarikh) anTarikh = ctx().hariIni();
+    if (!anBulan) anBulan = ctx().bulanIni();
+    if (!anEmel) anEmel = p.emel;
+    const subBar = p.isAdmin ? `<div class="eh-subbar">
+        <button type="button" class="${anSub === 'harian' ? 'aktif' : ''}" data-sub="harian">Harian</button>
+        <button type="button" class="${anSub === 'individu' ? 'aktif' : ''}" data-sub="individu">Individu</button></div>` : '';
+    $('view').innerHTML = `
+      ${ctx().tabKh('analisis')}
+      ${subBar}
+      <div class="langsung"><span class="titik">LANGSUNG</span><span id="an-masa"></span>
+        <button class="btn kecil lembut" id="an-segar" type="button">Segar</button></div>
+      <div id="an-kandungan"></div>`;
+    document.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { anSub = b.dataset.sub; analisis(); });
+    $('an-segar').onclick = () => { ctx().api.kosongkanCache(); analisis(); };
+    const d = new Date();
+    $('an-masa').textContent = `Dikemas kini ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    if (anSub === 'harian') paparHarian(); else paparIndividu();
+  }
+
+  async function paparHarian() {
+    $('an-kandungan').innerHTML = `
+      <div class="kotak"><div class="baris" style="display:flex;justify-content:space-between;align-items:center"><span>Tarikh Analisis</span>
+        <input type="date" class="input" id="an-tarikh" value="${anTarikh}" style="width:auto"></div></div>
+      <div class="label" style="margin-top:14px">Kombinasi Kehadiran</div>
+      <div class="metrik" id="an-kombi"><div class="kad muted">Memuatkan…</div></div>
+      <div class="label" style="margin-top:14px">Isi Keberadaan</div>
+      <div class="kad" id="an-keber"></div>
+      <div class="label" style="margin-top:14px">Lokasi Semua Staf</div>
+      <div class="peta-besar" id="an-peta"></div>
+      <div class="legenda" style="margin-top:8px">${legendaStatus()}</div>
+      <div class="label" style="margin-top:14px">Kategori Guru</div>
+      <div class="kad kad-kategori" id="an-guru"></div>
+      <div class="label" style="margin-top:14px">Kategori AKP</div>
+      <div class="kad kad-kategori" id="an-akp"></div>
+      <div class="label" style="margin-top:14px">Senarai Staf</div>
+      <div class="kotak" id="an-staf"></div>`;
+    $('an-tarikh').onchange = () => { anTarikh = $('an-tarikh').value || ctx().hariIni(); analisis(); };
+    await ctx().api.swr('harian_' + anTarikh, 'analisis_harian', { tarikh: anTarikh }, d => paparHarianData(d))
+      .catch(e => ctx().toast(e.message));
+  }
+
+  function paparHarianData(d) {
+    if (!$('an-kombi')) return;
+    const g = d.guru, a = d.akp;
+    const j = k => g[k] + a[k];
+    $('an-kombi').innerHTML = `
+      <div class="kad hijau"><span class="muted">Hadir</span><b>${j('hadir')}</b><span class="muted">Lewat: ${j('lewat')}</span></div>
+      <div class="kad merah"><span class="muted">Tak Hadir</span><b>${j('tidak')}</b></div>
+      <div class="kad biru"><span class="muted">Di luar</span><b>${j('luar')}</b></div>
+      <div class="kad oren"><span class="muted">Belum Isi eRKS</span><b>${j('belum')}</b></div>`;
+    const diLuar = d.staf.filter(s => s.status === 'Di luar');
+    $('an-keber').innerHTML = `<div class="staf-status"><span>Staf di luar hari ini</span><b>${diLuar.length}</b></div>` +
+      (diLuar.length ? `<div class="muted" style="margin-top:6px">${diLuar.map(s => esc(s.nama)).join(' · ')}</div>` : '');
+    const kartu = (t, k) => `<div class="staf-status" style="padding:4px 0"><span>${t}</span><b>${k}</b></div>`;
+    const kat = k => `${kartu('Jumlah staf', k.jumlah)}${kartu('Hadir', k.hadir)}${kartu('Lewat', k.lewat)}${kartu('Tak Hadir', k.tidak)}${kartu('Di luar', k.luar)}${kartu('Belum Isi eRKS', k.belum)}`;
+    $('an-guru').innerHTML = kat(g);
+    $('an-akp').innerHTML = kat(a);
+    const pts = d.staf.map(s => ({ s, l: ctx().lokasiDari(s.lokasi) })).filter(x => x.l);
+    petaTitik('an-peta', pts.map(x => ({ lat: x.l.lat, lng: x.l.lng, warna: WARNA[x.s.status] || WARNA['Belum Isi'], teks: `${x.s.nama} · ${x.s.status}${x.s.masa ? ' · ' + x.s.masa : ''}` })));
+    $('an-staf').innerHTML = d.staf.map(s => {
+      const kelas = s.status === 'Hadir' ? 'tepat' : s.status === 'Lewat' ? 'lewat' : s.status === 'Belum Isi' ? 'belum' : 'luar';
+      const peta = s.lokasi ? ` · <a href="https://www.google.com/maps?q=${encodeURIComponent(s.lokasi)}" target="_blank" rel="noopener" style="color:var(--accent)">Peta</a>` : '';
+      return `<div class="baris staf-status"><div class="teks"><b>${esc(s.nama)}</b><div class="muted">${esc(s.jawatan)} · ${esc(s.kategori)}${s.masa ? ' · ' + esc(s.masa) : ''}${peta}</div></div>
+        <span class="eh-badge eh-${kelas}">${esc(s.status)}</span></div>`;
+    }).join('') || '<div class="baris muted">Tiada staf.</div>';
+  }
+
+  async function paparIndividu() {
+    const p = ctx().profil;
+    $('an-kandungan').innerHTML = `
+      <div class="kotak">
+        <div class="baris" style="display:flex;justify-content:space-between;align-items:center"><span>Bulan</span>
+          <input type="month" class="input" id="an-bulan" value="${anBulan}" style="width:auto"></div>
+        ${p.isAdmin ? `<div class="baris" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>Staf</span>
+          <select class="input" id="an-pilih" style="width:auto;max-width:60%"></select></div>` : ''}
+      </div>
+      <div class="metrik" id="an-ring" style="margin-top:14px"></div>
+      <div class="label" style="margin-top:14px">Lokasi Rekod</div>
+      <div class="peta-kecil" id="an-peta"></div>
+      <div class="label" style="margin-top:14px">Rekod</div>
+      <div class="kotak" id="an-rekod"></div>`;
+    $('an-bulan').onchange = () => { anBulan = $('an-bulan').value || ctx().bulanIni(); analisis(); };
+    if (p.isAdmin) {
+      const s = await ctx().api.baca('senarai_staf');
+      const sel = $('an-pilih');
+      if (!sel) return;
+      sel.innerHTML = s.staf.map(x => `<option value="${esc(x.emel)}">${esc(x.nama)}</option>`).join('');
+      sel.value = anEmel;
+      sel.onchange = () => { anEmel = sel.value; analisis(); };
+    }
+    await ctx().api.swr('ind_' + anEmel + '_' + anBulan, 'analisis_individu', { bulan: anBulan, emel: anEmel }, d => paparIndividuData(d))
+      .catch(e => ctx().toast(e.message));
+  }
+
+  function paparIndividuData(d) {
+    if (!$('an-ring')) return;
+    const r = d.ringkasan || {};
+    $('an-ring').innerHTML = `
+      <div class="kad hijau"><span class="muted">Hadir</span><b>${r.hadir || 0}</b></div>
+      <div class="kad oren"><span class="muted">Lewat</span><b>${r.lewat || 0}</b></div>
+      <div class="kad merah"><span class="muted">Tidak Hadir</span><b>${r.tidakHadir || 0}</b></div>
+      <div class="kad biru"><span class="muted">Di luar</span><b>${r.luar || 0}</b></div>`;
+    const rekod = d.rekod || [];
+    const pts = rekod.map(x => ({ x, l: ctx().lokasiDari(x.lokasi) })).filter(y => y.l);
+    petaTitik('an-peta', pts.map(y => ({ lat: y.l.lat, lng: y.l.lng, warna: y.x.jenis === 'Keberadaan' ? WARNA['Di luar'] : (WARNA[y.x.status] || WARNA['Rekod']), teks: `${y.x.tarikh} · ${y.x.status || y.x.jenis}` })));
+    $('an-rekod').innerHTML = rekod.length ? rekod.slice().reverse().map(x => {
+      const kelas = x.status === 'Lewat' ? 'lewat' : x.status === 'Tak Hadir' ? 'belum' : (x.jenis === 'Keberadaan' ? 'rekod' : 'tepat');
+      const peta = x.lokasi ? ` · <a href="https://www.google.com/maps?q=${encodeURIComponent(x.lokasi)}" target="_blank" rel="noopener" style="color:var(--accent)">Peta</a>` : '';
+      return `<div class="baris"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(x.tarikh)}</b><span class="eh-badge eh-${kelas}">${esc(x.status || x.jenis)}</span></div>
+        <div class="muted">${esc(x.jenis === 'Masuk' ? 'Masuk ' + x.masa : 'Keberadaan')} · Lokasi: ${esc(x.lokasi || '-')}${peta}</div></div>`;
+    }).join('') : '<div class="baris muted">Tiada rekod untuk bulan ini.</div>';
+  }
+
+  window.ehErks = { kehadiran, buku, analisis };
 })();

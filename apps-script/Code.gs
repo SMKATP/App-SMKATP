@@ -14,13 +14,19 @@ const CFG = {
   ROLE_ADMIN: ['admin app', 'admin', 'pentadbir'],
   STAFF_CACHE_SAAT: 21600,
   BANNER_MAX_BYTES: 2 * 1024 * 1024,
+  CUTI_API_URL: 'https://tallyfy.com/national-holidays/api/MY/', // tahun ditambah di hujung: 2026.json
   SHEET: { STAFF: 'DatabaseStaff', KEHADIRAN: 'Kehadiran', EVENT: 'Event', TAKWIM: 'Takwim', TETAPAN: 'Tetapan' },
   HEADERS: {
     Kehadiran: ['Tarikh', 'Tarikh Tamat', 'Masa', 'Emel', 'Nama', 'Jawatan', 'Status', 'Lokasi', 'Jenis', 'Catatan'],
-    Event: ['ID', 'Tajuk', 'Tarikh Mula', 'Tarikh Tamat', 'Masa', 'Lokasi', 'Keterangan', 'Dikemaskini Oleh', 'Dikemaskini Pada'],
+    Event: ['ID', 'Tajuk', 'Tarikh Mula', 'Tarikh Tamat', 'Masa', 'Lokasi', 'Keterangan', 'Dikemaskini Oleh', 'Dikemaskini Pada', 'Kategori'],
     Takwim: ['ID', 'Tarikh', 'Tajuk', 'Jenis'],
     Tetapan: ['Kunci', 'Nilai']
-  }
+  },
+  /* NOTA TAB AKAN DATANG — belum dicipta lagi, pasang TIDAK cipta tab ini.
+     Banner disimpan dalam Tetapan (kunci BANNER), jadi tiada tab Banner.
+     Bila page baru diperlukan: pindahkan nama tab ke HEADERS (dengan header lajur),
+     buang dari senarai ini, kemudian run pasang semula. */
+  TAB_AKAN_DATANG: ['DatabaseMurid', 'PelanTrader', 'Reward', 'NotifBaca', 'Notifikasi', 'GuruGanti', 'AturcaraMinggu', 'To Do List', 'TetapanAkses', 'JadualGuru']
 };
 
 /* ---------- Titik masuk ---------- */
@@ -53,7 +59,9 @@ function route_(e, kaedah) {
       takwim_padam: () => { wajibAdmin_(user); return padamBaris_(CFG.SHEET.TAKWIM, p.id); },
       banner: () => ({ senarai: bacaBanner_() }),
       banner_muat_naik: () => { wajibAdmin_(user); return muatNaikBanner_(p); },
-      banner_padam: () => { wajibAdmin_(user); return padamBanner_(p.url); }
+      banner_padam: () => { wajibAdmin_(user); return padamBanner_(p.url); },
+      analisis_harian: () => { wajibAdmin_(user); return analisisHarian_(p.tarikh); },
+      cuti_kemaskini: () => { wajibAdmin_(user); return kemaskiniCuti_(); }
     };
     if (!pengendali[action]) throw new Error('Tindakan tidak dikenali: ' + action);
     return json_(Object.assign({ ok: true }, pengendali[action]()));
@@ -297,7 +305,7 @@ function simpanEvent_(user, ev) {
   if (!ev || !ev.tajuk) throw new Error('Tajuk event wajib diisi.');
   const sh = sheet_(CFG.SHEET.EVENT);
   const id = ev.id || Utilities.getUuid();
-  const baris = [id, ev.tajuk, ev.tarikhMula || '', ev.tarikhTamat || ev.tarikhMula || '', ev.masa || '', ev.lokasi || '', ev.keterangan || '', user.nama, new Date().toISOString()];
+  const baris = [id, ev.tajuk, ev.tarikhMula || '', ev.tarikhTamat || ev.tarikhMula || '', ev.masa || '', ev.lokasi || '', ev.keterangan || '', user.nama, new Date().toISOString(), ev.kategori || 'Pengurusan'];
   const cari = cariBaris_(sh, id);
   if (cari) sh.getRange(cari, 1, 1, baris.length).setValues([baris]); else sh.appendRow(baris);
   return { id: id };
@@ -375,6 +383,79 @@ function setTetapan_(kunci, nilai) {
   sh.appendRow([kunci, nilai]);
 }
 
+/* ---------- Analisis harian (semua staf + lokasi untuk peta) ---------- */
+// AKP = jawatan bermula "PEMBANTU" (Pembantu Khidmat Am, Pembantu Tadbir, Pembantu Makmal). Selain itu = Guru.
+function isAkp_(jawatan) { return /^PEMBANTU/i.test(String(jawatan || '').trim()); }
+
+function analisisHarian_(tarikh) {
+  const t = /^\d{4}-\d{2}-\d{2}$/.test(String(tarikh || '')) ? String(tarikh) : Utilities.formatDate(new Date(), CFG.TZ, 'yyyy-MM-dd');
+  const rekod = bacaRekod_();
+  const senarai = bacaStaf_(false).map(s => {
+    const emel = s.emel1 || s.emel2;
+    const masuk = rekod.find(r => r.emel === emel && r.tarikh === t && r.jenis === 'Masuk');
+    const luar = rekod.find(r => r.emel === emel && r.jenis === 'Keberadaan' && r.tarikh <= t && (r.tarikhTamat || r.tarikh) >= t);
+    let status = 'Belum Isi';
+    if (masuk) status = masuk.status === 'Di luar' ? 'Di luar' : (masuk.status || 'Hadir');
+    else if (luar) status = 'Di luar';
+    const sumber = masuk || luar;
+    return {
+      nama: s.nama, emel: emel, jawatan: s.jawatan, kategori: isAkp_(s.jawatan) ? 'AKP' : 'Guru',
+      status: status, masa: masuk ? masuk.masa : '', lokasi: sumber ? sumber.lokasi : ''
+    };
+  });
+  const kira = kat => {
+    const a = senarai.filter(x => x.kategori === kat);
+    const c = s => a.filter(x => x.status === s).length;
+    return {
+      jumlah: a.length,
+      hadir: c('Hadir') + c('Lewat'), lewat: c('Lewat'),
+      tidak: c('Tak Hadir'), luar: c('Di luar'), belum: c('Belum Isi')
+    };
+  };
+  return { tarikh: t, guru: kira('Guru'), akp: kira('AKP'), staf: senarai };
+}
+
+/* ---------- Cuti umum (Takwim): tarik dari API kalendar Malaysia, tahun ini + tahun depan ---------- */
+function kemaskiniCuti_() {
+  const tahunIni = Number(Utilities.formatDate(new Date(), CFG.TZ, 'yyyy'));
+  const tahun = [tahunIni, tahunIni + 1];
+  const sh = sheet_(CFG.SHEET.TAKWIM);
+  const data = sh.getDataRange().getValues();
+  const indeks = {};
+  for (let r = 1; r < data.length; r++) indeks[String(data[r][0])] = r + 1;
+  let baru = 0, kemas = 0;
+  tahun.forEach(y => {
+    const resp = UrlFetchApp.fetch(CFG.CUTI_API_URL + y + '.json', { muteHttpExceptions: true });
+    if (resp.getResponseCode() !== 200) throw new Error('Gagal tarik cuti ' + y + ' (HTTP ' + resp.getResponseCode() + ').');
+    cutiDariJson_(JSON.parse(resp.getContentText())).forEach(c => {
+      const id = 'UMUM-' + c.tarikh;
+      const baris = [id, c.tarikh, c.tajuk, 'Cuti Umum'];
+      if (indeks[id]) { sh.getRange(indeks[id], 1, 1, 4).setValues([baris]); kemas++; }
+      else { sh.appendRow(baris); indeks[id] = sh.getLastRow(); baru++; }
+    });
+  });
+  return { baru: baru, dikemaskini: kemas, tahun: tahun };
+}
+
+// Terima pelbagai bentuk JSON: tatasusunan, atau objek dengan kunci holidays/data/items.
+function cutiDariJson_(j) {
+  let arr = [];
+  if (Array.isArray(j)) arr = j;
+  else if (j && typeof j === 'object') {
+    const k = ['holidays', 'data', 'items', 'cuti'].find(x => Array.isArray(j[x]));
+    arr = k ? j[k] : Object.keys(j).map(d => ({ date: d, name: j[d] }));
+  }
+  const out = [];
+  arr.forEach(x => {
+    if (!x || typeof x !== 'object') return;
+    const tarikh = String(x.date || x.tarikh || x.Date || x.day || '').slice(0, 10);
+    const tajuk = String(x.name || x.nama || x.localName || x.title || x.holiday || x.Name || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(tarikh) && tajuk) out.push({ tarikh: tarikh, tajuk: tajuk });
+  });
+  if (!out.length) throw new Error('Format data cuti tidak dikenali. Semak CFG.CUTI_API_URL.');
+  return out;
+}
+
 /* ---------- PASANG: jalankan SEKALI dari editor Apps Script (pilih fungsi "pasang" > Run) ----------
    - Cipta tab yang tiada (Kehadiran, Event, Takwim, Tetapan) dengan header lengkap.
    - Tab kosong: header ditulis. Tab sedia ada: data TIDAK dipadam, hanya disemak dan dilapor.
@@ -417,6 +498,10 @@ function pasangSebenar_() {
     }
     sh.setFrozenRows(1);
     sh.getRange(1, 1, 1, kepala.length).setFontWeight('bold');
+  });
+
+  CFG.TAB_AKAN_DATANG.forEach(nama => {
+    if (!ss.getSheetByName(nama)) laporan.push('– Tab "' + nama + '" akan datang (belum dicipta, sengaja).');
   });
 
   const staf = ss.getSheetByName(CFG.SHEET.STAFF);

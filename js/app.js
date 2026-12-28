@@ -1,15 +1,19 @@
-/* e-Hudur — logik aplikasi (log masuk Google, peranan, paparan, cache segar) */
+/* e-Hudur — logik utama: log masuk Google, navigasi, Home (Utama), Profil & tema, banner.
+   Modul kehadiran di erks.js; modul Event/kalendar di event.js. */
 (function () {
   const $ = (s, r = document) => r.querySelector(s);
   const api = window.ehApi;
-  const BULAN = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
   let profil = null;
-  let bannerTimer = null, bannerIdx = 0, autoTimer = null;
+  let bannerTimer = null, bannerIdx = 0, autoTimer = null, jamTimer = null;
+  let senaraiAcara = [], senaraiTakwim = [];
+  let rkBulan = null; // bulan dipaparkan dalam kad "Rekod Kehadiran Saya"
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pad = n => String(n).padStart(2, '0');
   const hariIni = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
   const bulanIni = () => hariIni().slice(0, 7);
+  const BULAN = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
+  const BULAN_PENUH = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
 
   function toast(msg) {
     const t = $('#toast');
@@ -19,10 +23,11 @@
     toast._t = setTimeout(() => t.classList.remove('buka'), 2400);
   }
 
-  /* ---------- Tema ---------- */
+  /* ---------- Tema: Cerah (lalai) atau Gelap ---------- */
   function pasangTema(t) {
-    document.documentElement.setAttribute('data-theme', t === 'light' ? 'light' : t);
-    localStorage.setItem('eh_theme', t);
+    const v = t === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', v);
+    localStorage.setItem('eh_theme', v);
   }
   pasangTema(localStorage.getItem('eh_theme') || 'light');
 
@@ -58,6 +63,7 @@
     $('#top-guru').textContent = p.nama;
     $('#dr-guru').textContent = p.nama + ' · ' + (p.jawatan || '');
     document.querySelectorAll('[data-admin]').forEach(el => { el.hidden = !p.isAdmin; });
+    mulaJam();
     if (!location.hash) location.hash = '#utama';
     route();
   }
@@ -71,34 +77,38 @@
     location.reload();
   }
 
+  /* ---------- Jam langsung (header) ---------- */
+  function mulaJam() {
+    const papar = () => {
+      const d = new Date();
+      const el = $('#jam');
+      if (el) el.textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    };
+    papar();
+    clearInterval(jamTimer);
+    jamTimer = setInterval(papar, 1000);
+  }
+
   /* ---------- Penghala ---------- */
   const PAPARAN = {
-    utama: viewUtama, kehadiran: () => window.ehErks.kehadiran(), individu: viewIndividu,
-    buku: () => window.ehErks.buku(), analisis: viewAnalisis,
-    acara: () => viewAcara('acara'), takwim: () => viewAcara('takwim'), profil: viewProfil
+    utama: viewUtama,
+    kehadiran: () => window.ehErks.kehadiran(),
+    analisis: () => window.ehErks.analisis(),
+    buku: () => window.ehErks.buku(),
+    acara: () => window.ehEvent.kalendar(),
+    takwim: () => window.ehEvent.kalendar(),
+    laporan: viewAkanDatang,
+    profil: viewProfil
   };
-  const AUTO_SEGAR = ['utama', 'individu', 'analisis'];
+  const AUTO_SEGAR = ['utama', 'kehadiran', 'analisis'];
+  const TAJUK_AKAN = { laporan: 'Laporan' };
 
-  /* Tab Kehadiran (seperti SMASRA): semua paparan kehadiran ada di bawah satu bar tab */
+  /* Bar tab Kehadiran: e-Hudur | Analisis e-Hudur | Buku Kehadiran */
   const TAB_KH = [['kehadiran', 'e-Hudur'], ['analisis', 'Analisis e-Hudur'], ['buku', 'Buku Kehadiran']];
   function tabKh(aktif) {
     return `<div class="tab-switch">${TAB_KH.map(([k, l]) =>
       `<a href="#${k}" class="tab-btn ${k === aktif ? 'active' : ''}">${l}</a>`).join('')}</div>`;
   }
-  /* Sub-tab Analisis: Semua (admin) | Individu */
-  let subAnalisis = 'individu';
-  function subBar() {
-    if (!profil.isAdmin) return '';
-    return `<div class="eh-subbar">
-      <button type="button" class="${subAnalisis === 'semua' ? 'aktif' : ''}" onclick="ehSubAnalisis('semua')">Semua</button>
-      <button type="button" class="${subAnalisis === 'individu' ? 'aktif' : ''}" onclick="ehSubAnalisis('individu')">Individu</button></div>`;
-  }
-  function viewAnalisis() {
-    if (!profil.isAdmin) subAnalisis = 'individu';
-    if (subAnalisis === 'semua') return viewAnalisisSemua();
-    return viewIndividu();
-  }
-  window.ehSubAnalisis = function (s) { subAnalisis = s; viewAnalisis(); };
 
   function route() {
     if (!profil) return;
@@ -108,8 +118,9 @@
     clearInterval(bannerTimer);
     document.querySelectorAll('[data-r]').forEach(a => a.classList.toggle('aktif', a.dataset.r === r));
     tutupMenu();
+    window.scrollTo(0, 0);
     PAPARAN[r]();
-    if (AUTO_SEGAR.includes(r)) autoTimer = setInterval(() => PAPARAN[r](), 60000); // segar data analisis & kehadiran
+    if (AUTO_SEGAR.includes(r)) autoTimer = setInterval(() => PAPARAN[r](), 60000); // segar data langsung
   }
 
   window.addEventListener('hashchange', route);
@@ -125,16 +136,6 @@
     $('#chev-kehadiran').classList.toggle('buka');
   };
   $('#btn-keluar').onclick = logKeluar;
-
-  /* ---------- Data pembantu ---------- */
-  function muatBuku(bulan, cb) {
-    return api.swr('buku_' + bulan, 'buku', { bulan }, d => cb(d.rekod || []));
-  }
-
-  function chipStatus(s) {
-    const kelas = s === 'Hadir' ? 'hadir' : s === 'Lewat' ? 'lewat' : 'luar';
-    return `<span class="chip ${kelas}">${esc(s)}</span>`;
-  }
 
   /* ---------- Banner (3:1, sembunyi jika tiada) ---------- */
   function bannerPaparkan(list) {
@@ -164,14 +165,12 @@
     document.body.appendChild(d);
   }
 
-  /* ---------- Acara ---------- */
-  let senaraiAcara = [];
-
+  /* ---------- Acara akan datang (Home) ---------- */
   function kadAcara(e) {
     const [, m, d] = String(e['Tarikh Mula'] || '--').split('-');
     return `<div class="acara-kad">
       <div class="tarikh-kotak"><small>${BULAN[Number(m) - 1] || ''}</small><b>${Number(d) || ''}</b></div>
-      <div style="min-width:0"><div style="font-size:15px;font-weight:600">${esc(e.Tajuk)}</div>
+      <div style="min-width:0;flex:1"><div style="font-size:15px;font-weight:600">${esc(e.Tajuk)}</div>
       <div class="muted">${esc(e.Masa || '')} ${esc(e.Lokasi || '')}</div></div></div>`;
   }
 
@@ -196,36 +195,97 @@
     $('#btn-lanjut').textContent = buka ? 'Tutup ▴' : 'Lihat lagi ▾';
   }
 
-  /* ---------- Utama ---------- */
+  /* ---------- Menu Utama (ikut screenshot) ---------- */
+  const IKON = {
+    pengurusan: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h5"/></svg>',
+    kurikulum: '<svg viewBox="0 0 24 24"><path d="M3 6.5l9-3.5 9 3.5-9 3.5z"/><path d="M7 8.8V14c0 1.2 2.2 2.6 5 2.6s5-1.4 5-2.6V8.8"/></svg>',
+    t6: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H4z"/><path d="M8 20h8M12 16v4"/></svg>',
+    hem: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>',
+    koku: '<svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M3 20c.8-3 2.6-4.5 5-4.5s4.2 1.5 5 4.5M11 20c.8-3 2.6-4.5 5-4.5s4.2 1.5 5 4.5"/></svg>',
+    staf: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M9 3v4M15 3v4M9 15l2 2 4-4"/></svg>'
+  };
+  const MENU_UTAMA = [
+    { label: 'Pengurusan', ikon: IKON.pengurusan, akan: true },
+    { label: 'Kurikulum', ikon: IKON.kurikulum, akan: true },
+    { label: 'Pengurusan T6', ikon: IKON.t6, akan: true },
+    { label: 'HEM', ikon: IKON.hem, akan: true },
+    { label: 'KOKU', ikon: IKON.koku, akan: true },
+    { label: 'Kehadiran Staf', ikon: IKON.staf, href: '#kehadiran' }
+  ];
+
   function viewUtama() {
     $('#view').innerHTML = `
+      <div class="salam">Selamat Datang, <b>${esc(profil.nama)}</b></div>
       <div id="banner-slot"></div>
-      <h2 class="tajuk">Utama</h2>
-      <div class="kad utama">
-        <div class="tajuk-kad">Kehadiran Hari Ini</div>
-        <div class="sub" id="status-hari">Memuatkan…</div>
-        <div style="margin-top:12px"><button class="btn" id="btn-masuk" style="background:#fff;color:#007AFF">Daftar masuk e-Hudur</button></div>
-      </div>
+      <div class="label">Menu Utama</div>
+      <div class="menu-grid">${MENU_UTAMA.map(m => m.href
+        ? `<a class="menu-tile" href="${m.href}"><span class="ikon">${m.ikon}</span>${esc(m.label)}</a>`
+        : `<button class="menu-tile akan" type="button" data-akan="${esc(m.label)}"><span class="ikon">${m.ikon}</span>${esc(m.label)}<span class="muted" style="font-size:11px">Akan datang</span></button>`
+      ).join('')}</div>
       <div class="solat-strip" id="solat-strip" onclick="solatOpenModal()"><div class="solat-msg">Memuatkan waktu solat...</div></div>
+      <div class="label">Rekod Kehadiran Saya</div>
+      <div class="kad">
+        <div class="kal-head">
+          <div class="kal-nav"><button type="button" id="rk-prev" aria-label="Bulan sebelum">‹</button></div>
+          <b id="rk-tajuk"></b>
+          <div class="kal-nav"><button type="button" id="rk-next" aria-label="Bulan seterusnya">›</button></div>
+        </div>
+        <div id="status-hari" class="muted" style="margin:10px 0 8px">Memuatkan…</div>
+        <button class="btn" id="btn-masuk" type="button">Daftar masuk e-Hudur</button>
+        <div class="kotak" id="rk-senarai" style="margin-top:10px"><div class="baris muted">Memuatkan…</div></div>
+      </div>
       <div class="label">Acara Akan Datang</div>
       <div class="acara-senarai" id="acara-atas"></div>
       <div class="acara-lanjut" id="acara-lanjut"></div>
       <button class="link-kembang" id="btn-lanjut" hidden>Lihat lagi ▾</button>`;
+
+    document.querySelectorAll('[data-akan]').forEach(b => b.onclick = () => toast(b.dataset.akan + ' · Akan datang'));
+    if (!rkBulan) rkBulan = bulanIni();
+    $('#rk-prev').onclick = () => { rkBulan = tukarBulan(rkBulan, -1); muatRekodSaya(); };
+    $('#rk-next').onclick = () => { rkBulan = tukarBulan(rkBulan, 1); muatRekodSaya(); };
     $('#btn-masuk').onclick = daftarMasuk;
     $('#btn-lanjut').onclick = togolAcara;
     api.swr('banner', 'banner', {}, d => bannerPaparkan(d.senarai || [])).catch(() => {});
     api.swr('events', 'events', {}, d => { senaraiAcara = d.senarai || []; acaraPaparkan(); }).catch(() => {});
-    muatBuku(bulanIni(), rekod => statusHari(rekod));
+    muatRekodSaya();
     if (window.solatInit) solatInit();
+  }
+
+  function tukarBulan(b, n) {
+    const [y, m] = b.split('-').map(Number);
+    const d = new Date(y, m - 1 + n, 1);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+  }
+
+  function muatRekodSaya() {
+    const bulan = rkBulan;
+    const [y, m] = bulan.split('-').map(Number);
+    const tj = $('#rk-tajuk');
+    if (tj) tj.textContent = `${BULAN_PENUH[m - 1]} ${y}`;
+    $('#rk-next').disabled = bulan >= bulanIni();
+    api.swr('buku_' + bulan, 'buku', { bulan }, d => {
+      const rekod = d.rekod || [];
+      if (bulan === bulanIni()) statusHari(rekod);
+      else { const s = $('#status-hari'); if (s) s.textContent = ''; const b = $('#btn-masuk'); if (b) b.hidden = true; }
+      const el = $('#rk-senarai');
+      if (!el) return;
+      const saya = rekod.filter(r => r.emel === profil.emel).slice().reverse();
+      el.innerHTML = saya.length ? saya.map(r => {
+        const kanan = r.jenis === 'Keberadaan'
+          ? `<span class="eh-badge eh-rekod">Keberadaan</span>`
+          : (r.status ? `<span class="eh-badge eh-${r.status === 'Lewat' ? 'lewat' : (r.status === 'Tak Hadir' ? 'belum' : 'tepat')}">${esc(r.status)}</span>` : '');
+        return `<div class="baris"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><b>${esc(r.tarikh)}${r.tarikhTamat && r.tarikhTamat !== r.tarikh ? ' – ' + esc(r.tarikhTamat) : ''}</b>${kanan}</div><div class="muted">${esc(r.jenis)} · ${esc(r.masa || '-')} · ${esc(r.lokasi)}</div></div>`;
+      }).join('') : '<div class="baris muted">Tiada rekod untuk bulan ini.</div>';
+    }).catch(() => {});
   }
 
   function statusHari(rekod) {
     const el = $('#status-hari');
     if (!el) return;
     const r = rekod.find(x => x.tarikh === hariIni() && x.emel === profil.emel && x.jenis === 'Masuk');
-    el.textContent = r ? `Sudah daftar masuk · ${r.masa} (${r.status})` : 'Belum daftar masuk';
+    el.textContent = r ? `Sudah daftar masuk · ${r.masa} (${r.status})` : 'Belum daftar masuk hari ini';
     const btn = $('#btn-masuk');
-    if (btn) btn.disabled = !!r;
+    if (btn) { btn.hidden = false; btn.disabled = !!r; }
   }
 
   async function daftarMasuk() {
@@ -235,6 +295,7 @@
       const l = await dapatkanLokasi();
       const r = await api.tulis('rekod_masuk', { lat: l.lat, lng: l.lng });
       toast(`Berjaya: ${r.rekod.status} · ${r.rekod.masa}`);
+      api.kosongkanCache();
       route();
     } catch (e) {
       toast(e.message);
@@ -242,7 +303,7 @@
     }
   }
 
-  /* ---------- Lokasi GPS (lat, lng) — sama seperti SMASRA ---------- */
+  /* ---------- Lokasi GPS (lat, lng) ---------- */
   function dapatkanLokasi() {
     return new Promise((ok, gagal) => {
       if (!navigator.geolocation) return gagal(new Error('Peranti tidak menyokong lokasi GPS.'));
@@ -257,125 +318,11 @@
     const m = String(s || '').match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);
     return m ? { lat: Number(m[1]), lng: Number(m[2]) } : null;
   }
-  const KOD_KH = { Hadir: 'H', Lewat: 'L', 'Tak Hadir': 'T' };
 
-  /* ---------- Analisis Individu (semua boleh; admin pilih staf; lokasi lat, lng dipaparkan) ---------- */
-  async function viewIndividu() {
-    const bulan = (document.querySelector('#bulan-ind') || {}).value || bulanIni();
-    $('#view').innerHTML = `
-      ${tabKh('analisis')}${subBar()}
-      <h2 class="tajuk">Analisis Individu</h2>
-      <div class="kotak">
-        <div class="baris" style="display:flex;justify-content:space-between;align-items:center"><span>Bulan</span><input type="month" class="input" id="bulan-ind" value="${bulan}" style="width:auto"></div>
-        ${profil.isAdmin ? `<div class="baris" style="display:flex;justify-content:space-between;align-items:center"><span>Staf</span><select class="input" id="pilih-staf" style="width:auto;max-width:60%"></select></div>` : ''}
-      </div>
-      <div class="gred" id="ring"></div>
-      <div class="kotak" id="rekod-ind"></div>`;
-    $('#bulan-ind').onchange = () => viewIndividu();
-    if (profil.isAdmin) $('#pilih-staf').onchange = () => paparIndividu();
-    await paparIndividu();
-  }
-
-  async function paparIndividu() {
-    const bulan = $('#bulan-ind').value || bulanIni();
-    let emel = profil.emel;
-    if (profil.isAdmin) {
-      if (!$('#pilih-staf').options.length) {
-        const s = await api.baca('analisis_semua', { bulan });
-        $('#pilih-staf').innerHTML = s.perStaf.map(x => `<option value="${esc(x.emel)}">${esc(x.nama)}</option>`).join('') || `<option value="${esc(profil.emel)}">${esc(profil.nama)}</option>`;
-        $('#pilih-staf').value = profil.emel;
-      }
-      emel = $('#pilih-staf').value || profil.emel;
-    }
-    await api.swr('ind_' + emel + '_' + bulan, 'analisis_individu', { bulan, emel }, d => {
-      const r = d.ringkasan || {};
-      const ring = $('#ring');
-      if (ring) ring.innerHTML = `<div class="kad"><div class="muted">Hadir</div><div style="font-size:22px;font-weight:700;color:var(--green)">${r.hadir || 0}</div></div><div class="kad"><div class="muted">Lewat</div><div style="font-size:22px;font-weight:700;color:var(--orange)">${r.lewat || 0}</div></div><div class="kad"><div class="muted">Di luar</div><div style="font-size:22px;font-weight:700;color:var(--accent)">${r.luar || 0}</div></div>`;
-      const el = $('#rekod-ind');
-      if (el) el.innerHTML = (d.rekod || []).length ? d.rekod.map(x => `<div class="baris"><div style="display:flex;justify-content:space-between"><b>${esc(x.tarikh)}</b>${chipStatus(x.status)}</div><div class="muted">${esc(x.jenis === 'Masuk' ? 'Masuk ' + x.masa : 'Keberadaan')} · Lokasi: ${esc(x.lokasi)}${x.lokasi ? ` · <a href="https://www.google.com/maps?q=${encodeURIComponent(x.lokasi)}" target="_blank" rel="noopener" style="color:var(--accent)">Peta</a>` : ''}</div></div>`).join('') : '<div class="baris muted">Tiada rekod untuk bulan ini.</div>';
-    });
-  }
-
-  /* ---------- Analisis Semua (admin sahaja) ---------- */
-  function viewAnalisisSemua() {
-    if (!profil.isAdmin) return;
-    const bulan = (document.querySelector('#bulan-as') || {}).value || bulanIni();
-    $('#view').innerHTML = `
-      ${tabKh('analisis')}${subBar()}
-      <h2 class="tajuk">Analisis Semua</h2>
-      <div class="kotak"><div class="baris" style="display:flex;justify-content:space-between;align-items:center"><span>Bulan</span><input type="month" class="input" id="bulan-as" value="${bulan}" style="width:auto"></div></div>
-      <div class="jadual-wrap"><table class="bk"><thead><tr><th>Nama</th><th>Jawatan</th><th>Hadir</th><th>Lewat</th><th>Luar</th><th>%</th></tr></thead><tbody id="as-tb"></tbody></table></div>`;
-    $('#bulan-as').onchange = () => viewAnalisisSemua();
-    api.swr('analisis_' + bulan, 'analisis_semua', { bulan }, d => {
-      const tb = $('#as-tb');
-      if (!tb) return;
-      tb.innerHTML = (d.perStaf || []).map(s => `<tr><td>${esc(s.nama)}</td><td>${esc(s.jawatan)}</td><td>${s.hadir}</td><td>${s.lewat}</td><td>${s.luar}</td><td>${s.peratus}%</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Tiada rekod.</td></tr>';
-    }).catch(e => toast(e.message));
-  }
-
-  /* ---------- Acara & Takwim (dua tab seperti SMASRA; admin boleh kemaskini) ---------- */
-  let tabAcaraAktif = 'acara';
-  function viewAcara(tab) {
-    if (tab) tabAcaraAktif = tab;
-    const t = tabAcaraAktif;
-    $('#view').innerHTML = `
-      <h2 class="tajuk">Acara &amp; Takwim</h2>
-      <div class="tab-switch">
-        <a href="#acara" class="tab-btn ${t === 'acara' ? 'active' : ''}">Acara</a>
-        <a href="#takwim" class="tab-btn ${t === 'takwim' ? 'active' : ''}">Takwim Persekolahan</a>
-      </div>
-      ${t === 'acara' ? `
-        ${profil.isAdmin ? `<div class="kad"><div class="label" style="margin-bottom:10px">Tambah / Kemaskini Acara</div>
-          <div style="display:flex;flex-direction:column;gap:8px">
-            <input class="input" id="e-tajuk" placeholder="Tajuk acara">
-            <div class="gred"><input type="date" class="input" id="e-mula"><input type="date" class="input" id="e-tamat"></div>
-            <input class="input" id="e-masa" placeholder="Masa Cth: 8.00 pagi"><input class="input" id="e-lokasi" placeholder="Lokasi">
-            <textarea class="input" id="e-ket" placeholder="Keterangan" rows="2"></textarea>
-            <button class="btn" id="btn-e-simpan">Simpan Acara</button></div></div>` : ''}
-        <div class="label">Semua Acara</div><div class="kotak" id="senarai-acara"></div>`
-      : `
-        ${profil.isAdmin ? `<div class="kad"><div class="label" style="margin-bottom:10px">Tambah ke Takwim</div>
-          <div style="display:flex;flex-direction:column;gap:8px">
-            <div class="gred"><input type="date" class="input" id="t-tarikh"><select class="input" id="t-jenis"><option>Cuti</option><option>Peperiksaan</option><option>Aktiviti</option></select></div>
-            <input class="input" id="t-tajuk" placeholder="Tajuk (Cth: Cuti Penggal 1)"><button class="btn lembut" id="btn-t-simpan">Tambah ke Takwim</button></div></div>` : ''}
-        <div class="label">Takwim Persekolahan</div><div class="kotak" id="senarai-takwim"></div>`}`;
-    if (profil.isAdmin) {
-      const b1 = $('#btn-e-simpan'), b2 = $('#btn-t-simpan');
-      if (b1) b1.onclick = simpanAcara;
-      if (b2) b2.onclick = simpanTakwim;
-    }
-    if (t === 'acara') {
-      api.swr('events', 'events', {}, d => {
-        senaraiAcara = d.senarai || [];
-        const el = $('#senarai-acara');
-        if (el) el.innerHTML = senaraiAcara.length ? senaraiAcara.map(e => `<div class="baris" style="display:flex;justify-content:space-between;gap:8px"><div style="min-width:0"><b>${esc(e.Tajuk)}</b><div class="muted">${esc(e['Tarikh Mula'])} ${e['Tarikh Tamat'] && e['Tarikh Tamat'] !== e['Tarikh Mula'] ? '– ' + esc(e['Tarikh Tamat']) : ''} · ${esc(e.Masa || '')} · ${esc(e.Lokasi || '')}</div></div>${profil.isAdmin ? `<button class="link-kembang" data-padam-e="${esc(e.ID)}" style="color:var(--red)">Padam</button>` : ''}</div>`).join('') : '<div class="baris muted">Tiada acara.</div>';
-        el && el.querySelectorAll('[data-padam-e]').forEach(b => b.onclick = () => padam('event_padam', { id: b.dataset.padamE }));
-      }).catch(() => {});
-    } else {
-      api.swr('takwim', 'takwim', {}, d => {
-        const el = $('#senarai-takwim');
-        const s = d.senarai || [];
-        if (el) el.innerHTML = s.length ? s.map(x => `<div class="baris" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div style="min-width:0"><b>${esc(x.Tarikh)}</b> · ${esc(x.Jenis)}<div class="muted">${esc(x.Tajuk)}</div></div>${profil.isAdmin && x.ID ? `<button class="link-kembang" data-padam-t="${esc(x.ID)}" style="color:var(--red)">Padam</button>` : ''}</div>`).join('') : '<div class="baris muted">Tiada takwim.</div>';
-        el && el.querySelectorAll('[data-padam-t]').forEach(b => b.onclick = () => padam('takwim_padam', { id: b.dataset.padamT }));
-      }).catch(() => {});
-    }
-  }
-
-  async function simpanAcara() {
-    const ev = { tajuk: $('#e-tajuk').value.trim(), tarikhMula: $('#e-mula').value, tarikhTamat: $('#e-tamat').value || $('#e-mula').value, masa: $('#e-masa').value.trim(), lokasi: $('#e-lokasi').value.trim(), keterangan: $('#e-ket').value.trim() };
-    if (!ev.tajuk || !ev.tarikhMula) return toast('Tajuk dan tarikh mula wajib diisi.');
-    try { await api.tulis('event_simpan', { event: ev }); toast('Acara disimpan.'); api.kosongkanCache(); viewAcara(tabAcaraAktif); } catch (e) { toast(e.message); }
-  }
-
-  async function simpanTakwim() {
-    const item = { tarikh: $('#t-tarikh').value, jenis: $('#t-jenis').value, tajuk: $('#t-tajuk').value.trim() };
-    if (!item.tarikh || !item.tajuk) return toast('Tarikh dan tajuk wajib diisi.');
-    try { await api.tulis('takwim_simpan', { item }); toast('Takwim ditambah.'); api.kosongkanCache(); viewAcara(tabAcaraAktif); } catch (e) { toast(e.message); }
-  }
-
-  async function padam(action, body) {
-    if (!confirm('Padam rekod ini?')) return;
-    try { await api.tulis(action, body); toast('Dipadam.'); api.kosongkanCache(); viewAcara(tabAcaraAktif); } catch (e) { toast(e.message); }
+  /* ---------- Akan datang (placeholder) ---------- */
+  function viewAkanDatang() {
+    $('#view').innerHTML = `<h2 class="tajuk">${TAJUK_AKAN.laporan || 'Halaman'}</h2>
+      <div class="kad akan-datang"><b>Akan datang</b><span>Halaman ini belum dibina.</span></div>`;
   }
 
   /* ---------- Profil, tema & banner (admin muat naik) ---------- */
@@ -389,7 +336,7 @@
       </div>
       <div class="label">Tema</div>
       <div class="kotak">
-        ${[['light', 'Cerah', 'Apple, latar putih'], ['dark', 'Gelap', 'Apple, latar hitam'], ['purple', 'Gardien Purple', 'Ungu, warna lencana']].map(([v, n, d]) =>
+        ${[['light', 'Cerah', 'Apple, latar putih'], ['dark', 'Gelap', 'Apple, latar hitam']].map(([v, n, d]) =>
           `<label class="baris" style="display:flex;justify-content:space-between;align-items:center;cursor:pointer"><div><b>${n}</b><div class="muted">${d}</div></div><input type="radio" name="tema" value="${v}" ${tema === v ? 'checked' : ''}></label>`).join('')}
       </div>
       ${profil.isAdmin ? `<div class="label">Banner Sekolah (3:1)</div>
@@ -438,9 +385,10 @@
     } catch (e) { toast(e.message); }
   }
 
-  /* ---------- Konteks untuk erks.js ---------- */
+  /* ---------- Konteks untuk erks.js & event.js ---------- */
   window.ehCtx = {
     api, toast, esc, route, tabKh, hariIni, bulanIni, fmtLatLng, lokasiDari, dapatkanLokasi,
+    pad, BULAN, BULAN_PENUH,
     get profil() { return profil; }
   };
 
