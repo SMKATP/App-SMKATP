@@ -1,6 +1,6 @@
 /* e-Hudur — konfigurasi. Tukar nilai ini untuk setiap sekolah. */
 window.EH_CONFIG = {
-  NAMA_SEKOLAH: 'SMKA Tun Perak, Jasin',
+  NAMA_SEKOLAH: 'SMKA Tun Perak',
   NAMA_APP: 'e-Hudur',
   LOGO: 'assets/logo.png',
   // URL Web app dari Apps Script (Deploy > New deployment > Web app)

@@ -14,7 +14,7 @@
   <section id="login">
     <img id="login-logo" src="assets/logo.png" alt="Lencana sekolah">
     <h1>e-Hudur</h1>
-    <p>SMKA Tun Perak, Jasin</p>
+    <p>SMKA Tun Perak</p>
     <div id="gsi-btn"></div>
     <div id="login-err"></div>
   </section>
@@ -23,9 +23,11 @@
   <div id="app" hidden>
     <header class="topbar">
       <button class="burger" id="burger" aria-label="Buka menu"><span></span><span></span><span></span></button>
-      <img src="assets/logo.png" alt="">
-      <div class="nama" id="top-sekolah">SMKA Tun Perak, Jasin</div>
-      <div class="sub" id="top-guru"></div>
+      <img class="topbar-logo" src="assets/logo.png" alt="Logo sekolah">
+      <div class="topbar-teks">
+        <div class="topbar-sekolah">SMKA TUN PERAK</div>
+        <div class="topbar-guru" id="top-guru"></div>
+      </div>
     </header>
 
     <main id="view"></main>
@@ -52,7 +54,8 @@
         <a href="#buku" data-r="buku">Buku Kehadiran</a>
         <a href="#analisis" data-r="analisis" data-admin>Analisis Semua</a>
       </div>
-      <a href="#acara" data-r="acara">Acara &amp; Takwim</a>
+      <a href="#acara" data-r="acara">Acara</a>
+      <a href="#takwim" data-r="takwim">Takwim Persekolahan</a>
       <a href="#profil" data-r="profil">Profil &amp; Tema</a>
       <button class="item keluar" id="btn-keluar">Log Keluar</button>
     </aside>

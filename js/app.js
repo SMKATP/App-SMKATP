@@ -75,9 +75,16 @@
   const PAPARAN = {
     utama: viewUtama, kehadiran: viewKehadiran, keberadaan: viewKeberadaan,
     individu: viewIndividu, buku: viewBuku, analisis: viewAnalisis,
-    acara: viewAcara, profil: viewProfil
+    acara: () => viewAcara('acara'), takwim: () => viewAcara('takwim'), profil: viewProfil
   };
   const AUTO_SEGAR = ['utama', 'individu', 'buku', 'analisis'];
+
+  /* Tab Kehadiran (seperti SMASRA): semua paparan kehadiran ada di bawah satu bar tab */
+  const TAB_KH = [['kehadiran', 'Harian'], ['keberadaan', 'Keberadaan'], ['individu', 'Individu'], ['buku', 'Buku'], ['analisis', 'Analisis', true]];
+  function tabKh(aktif) {
+    return `<div class="tab-switch">${TAB_KH.filter(t => !t[2] || profil.isAdmin).map(([k, l]) =>
+      `<a href="#${k}" class="tab-btn ${k === aktif ? 'active' : ''}">${l}</a>`).join('')}</div>`;
+  }
 
   function route() {
     if (!profil) return;
@@ -247,6 +254,7 @@
   let kaStaf = [], kaState = {};
   function viewKehadiran() {
     $('#view').innerHTML = `
+      ${tabKh('kehadiran')}
       <h2 class="tajuk">Kehadiran</h2>
       <div class="kad">
         <div class="label">Lokasi GPS (dikunci)</div>
@@ -329,6 +337,7 @@
   /* ---------- Keberadaan (lokasi lat, lng boleh diubah: taip, seret penanda, atau GPS) ---------- */
   function viewKeberadaan() {
     $('#view').innerHTML = `
+      ${tabKh('keberadaan')}
       <h2 class="tajuk">Keberadaan</h2>
       <div class="kad">
         <div class="label" style="margin-bottom:10px">Isi Keberadaan</div>
@@ -381,6 +390,7 @@
   async function viewIndividu() {
     const bulan = (document.querySelector('#bulan-ind') || {}).value || bulanIni();
     $('#view').innerHTML = `
+      ${tabKh('individu')}
       <h2 class="tajuk">Analisis Individu</h2>
       <div class="kotak">
         <div class="baris" style="display:flex;justify-content:space-between;align-items:center"><span>Bulan</span><input type="month" class="input" id="bulan-ind" value="${bulan}" style="width:auto"></div>
@@ -416,6 +426,7 @@
   /* ---------- Buku Kehadiran (admin lihat semua; lain lihat diri sendiri) ---------- */
   function viewBuku() {
     $('#view').innerHTML = `
+      ${tabKh('buku')}
       <h2 class="tajuk">Buku Kehadiran</h2>
       <div class="kotak"><div class="baris" style="display:flex;justify-content:space-between;align-items:center"><span>Bulan</span><input type="month" class="input" id="bulan-bk" value="${bulanIni()}" style="width:auto"></div></div>
       <div class="jadual-wrap"><table class="bk"><thead><tr><th>Bil</th><th>Tarikh</th><th>Nama</th><th>Masa</th><th>Status</th></tr></thead><tbody id="bk-tb"></tbody></table></div>
@@ -434,6 +445,7 @@
     if (!profil.isAdmin) return;
     const bulan = (document.querySelector('#bulan-as') || {}).value || bulanIni();
     $('#view').innerHTML = `
+      ${tabKh('analisis')}
       <h2 class="tajuk">Analisis Semua</h2>
       <div class="kotak"><div class="baris" style="display:flex;justify-content:space-between;align-items:center"><span>Bulan</span><input type="month" class="input" id="bulan-as" value="${bulan}" style="width:auto"></div></div>
       <div class="jadual-wrap"><table class="bk"><thead><tr><th>Nama</th><th>Jawatan</th><th>Hadir</th><th>Lewat</th><th>Luar</th><th>%</th></tr></thead><tbody id="as-tb"></tbody></table></div>`;
@@ -445,56 +457,69 @@
     }).catch(e => toast(e.message));
   }
 
-  /* ---------- Acara & Takwim (admin boleh kemaskini) ---------- */
-  async function viewAcara() {
+  /* ---------- Acara & Takwim (dua tab seperti SMASRA; admin boleh kemaskini) ---------- */
+  let tabAcaraAktif = 'acara';
+  function viewAcara(tab) {
+    if (tab) tabAcaraAktif = tab;
+    const t = tabAcaraAktif;
     $('#view').innerHTML = `
       <h2 class="tajuk">Acara &amp; Takwim</h2>
-      ${profil.isAdmin ? `<div class="kad"><div class="label" style="margin-bottom:10px">Tambah / Kemaskini Acara</div>
-        <div style="display:flex;flex-direction:column;gap:8px">
-          <input class="input" id="e-tajuk" placeholder="Tajuk acara">
-          <div class="gred"><input type="date" class="input" id="e-mula"><input type="date" class="input" id="e-tamat"></div>
-          <input class="input" id="e-masa" placeholder="Masa Cth: 8.00 pagi"><input class="input" id="e-lokasi" placeholder="Lokasi">
-          <textarea class="input" id="e-ket" placeholder="Keterangan" rows="2"></textarea>
-          <button class="btn" id="btn-e-simpan">Simpan Acara</button></div></div>
-        <div class="kad"><div class="label" style="margin-bottom:10px">Takwim Persekolahan</div>
-        <div style="display:flex;flex-direction:column;gap:8px">
-          <div class="gred"><input type="date" class="input" id="t-tarikh"><select class="input" id="t-jenis"><option>Cuti</option><option>Peperiksaan</option><option>Aktiviti</option></select></div>
-          <input class="input" id="t-tajuk" placeholder="Tajuk (Cth: Cuti Penggal 1)"><button class="btn lembut" id="btn-t-simpan">Tambah ke Takwim</button></div></div>` : ''}
-      <div class="label">Semua Acara</div><div class="kotak" id="senarai-acara"></div>
-      <div class="label">Takwim</div><div class="kotak" id="senarai-takwim"></div>`;
+      <div class="tab-switch">
+        <a href="#acara" class="tab-btn ${t === 'acara' ? 'active' : ''}">Acara</a>
+        <a href="#takwim" class="tab-btn ${t === 'takwim' ? 'active' : ''}">Takwim Persekolahan</a>
+      </div>
+      ${t === 'acara' ? `
+        ${profil.isAdmin ? `<div class="kad"><div class="label" style="margin-bottom:10px">Tambah / Kemaskini Acara</div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <input class="input" id="e-tajuk" placeholder="Tajuk acara">
+            <div class="gred"><input type="date" class="input" id="e-mula"><input type="date" class="input" id="e-tamat"></div>
+            <input class="input" id="e-masa" placeholder="Masa Cth: 8.00 pagi"><input class="input" id="e-lokasi" placeholder="Lokasi">
+            <textarea class="input" id="e-ket" placeholder="Keterangan" rows="2"></textarea>
+            <button class="btn" id="btn-e-simpan">Simpan Acara</button></div></div>` : ''}
+        <div class="label">Semua Acara</div><div class="kotak" id="senarai-acara"></div>`
+      : `
+        ${profil.isAdmin ? `<div class="kad"><div class="label" style="margin-bottom:10px">Tambah ke Takwim</div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <div class="gred"><input type="date" class="input" id="t-tarikh"><select class="input" id="t-jenis"><option>Cuti</option><option>Peperiksaan</option><option>Aktiviti</option></select></div>
+            <input class="input" id="t-tajuk" placeholder="Tajuk (Cth: Cuti Penggal 1)"><button class="btn lembut" id="btn-t-simpan">Tambah ke Takwim</button></div></div>` : ''}
+        <div class="label">Takwim Persekolahan</div><div class="kotak" id="senarai-takwim"></div>`}`;
     if (profil.isAdmin) {
-      $('#btn-e-simpan').onclick = simpanAcara;
-      $('#btn-t-simpan').onclick = simpanTakwim;
+      const b1 = $('#btn-e-simpan'), b2 = $('#btn-t-simpan');
+      if (b1) b1.onclick = simpanAcara;
+      if (b2) b2.onclick = simpanTakwim;
     }
-    api.swr('events', 'events', {}, d => {
-      senaraiAcara = d.senarai || [];
-      const el = $('#senarai-acara');
-      if (el) el.innerHTML = senaraiAcara.length ? senaraiAcara.map(e => `<div class="baris" style="display:flex;justify-content:space-between;gap:8px"><div style="min-width:0"><b>${esc(e.Tajuk)}</b><div class="muted">${esc(e['Tarikh Mula'])} ${e['Tarikh Tamat'] && e['Tarikh Tamat'] !== e['Tarikh Mula'] ? '– ' + esc(e['Tarikh Tamat']) : ''} · ${esc(e.Masa || '')} · ${esc(e.Lokasi || '')}</div></div>${profil.isAdmin ? `<button class="link-kembang" data-padam-e="${esc(e.ID)}" style="color:var(--red)">Padam</button>` : ''}</div>`).join('') : '<div class="baris muted">Tiada acara.</div>';
-      el && el.querySelectorAll('[data-padam-e]').forEach(b => b.onclick = () => padam('event_padam', { id: b.dataset.padamE }));
-    }).catch(() => {});
-    api.swr('takwim', 'takwim', {}, d => {
-      const el = $('#senarai-takwim');
-      const s = d.senarai || [];
-      if (el) el.innerHTML = s.length ? s.map(t => `<div class="baris" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div style="min-width:0"><b>${esc(t.Tarikh)}</b> · ${esc(t.Jenis)}<div class="muted">${esc(t.Tajuk)}</div></div>${profil.isAdmin && t.ID ? `<button class="link-kembang" data-padam-t="${esc(t.ID)}" style="color:var(--red)">Padam</button>` : ''}</div>`).join('') : '<div class="baris muted">Tiada takwim.</div>';
-      el && el.querySelectorAll('[data-padam-t]').forEach(b => b.onclick = () => padam('takwim_padam', { id: b.dataset.padamT }));
-    }).catch(() => {});
+    if (t === 'acara') {
+      api.swr('events', 'events', {}, d => {
+        senaraiAcara = d.senarai || [];
+        const el = $('#senarai-acara');
+        if (el) el.innerHTML = senaraiAcara.length ? senaraiAcara.map(e => `<div class="baris" style="display:flex;justify-content:space-between;gap:8px"><div style="min-width:0"><b>${esc(e.Tajuk)}</b><div class="muted">${esc(e['Tarikh Mula'])} ${e['Tarikh Tamat'] && e['Tarikh Tamat'] !== e['Tarikh Mula'] ? '– ' + esc(e['Tarikh Tamat']) : ''} · ${esc(e.Masa || '')} · ${esc(e.Lokasi || '')}</div></div>${profil.isAdmin ? `<button class="link-kembang" data-padam-e="${esc(e.ID)}" style="color:var(--red)">Padam</button>` : ''}</div>`).join('') : '<div class="baris muted">Tiada acara.</div>';
+        el && el.querySelectorAll('[data-padam-e]').forEach(b => b.onclick = () => padam('event_padam', { id: b.dataset.padamE }));
+      }).catch(() => {});
+    } else {
+      api.swr('takwim', 'takwim', {}, d => {
+        const el = $('#senarai-takwim');
+        const s = d.senarai || [];
+        if (el) el.innerHTML = s.length ? s.map(x => `<div class="baris" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div style="min-width:0"><b>${esc(x.Tarikh)}</b> · ${esc(x.Jenis)}<div class="muted">${esc(x.Tajuk)}</div></div>${profil.isAdmin && x.ID ? `<button class="link-kembang" data-padam-t="${esc(x.ID)}" style="color:var(--red)">Padam</button>` : ''}</div>`).join('') : '<div class="baris muted">Tiada takwim.</div>';
+        el && el.querySelectorAll('[data-padam-t]').forEach(b => b.onclick = () => padam('takwim_padam', { id: b.dataset.padamT }));
+      }).catch(() => {});
+    }
   }
 
   async function simpanAcara() {
     const ev = { tajuk: $('#e-tajuk').value.trim(), tarikhMula: $('#e-mula').value, tarikhTamat: $('#e-tamat').value || $('#e-mula').value, masa: $('#e-masa').value.trim(), lokasi: $('#e-lokasi').value.trim(), keterangan: $('#e-ket').value.trim() };
     if (!ev.tajuk || !ev.tarikhMula) return toast('Tajuk dan tarikh mula wajib diisi.');
-    try { await api.tulis('event_simpan', { event: ev }); toast('Acara disimpan.'); api.kosongkanCache(); viewAcara(); } catch (e) { toast(e.message); }
+    try { await api.tulis('event_simpan', { event: ev }); toast('Acara disimpan.'); api.kosongkanCache(); viewAcara(tabAcaraAktif); } catch (e) { toast(e.message); }
   }
 
   async function simpanTakwim() {
     const item = { tarikh: $('#t-tarikh').value, jenis: $('#t-jenis').value, tajuk: $('#t-tajuk').value.trim() };
     if (!item.tarikh || !item.tajuk) return toast('Tarikh dan tajuk wajib diisi.');
-    try { await api.tulis('takwim_simpan', { item }); toast('Takwim ditambah.'); api.kosongkanCache(); viewAcara(); } catch (e) { toast(e.message); }
+    try { await api.tulis('takwim_simpan', { item }); toast('Takwim ditambah.'); api.kosongkanCache(); viewAcara(tabAcaraAktif); } catch (e) { toast(e.message); }
   }
 
   async function padam(action, body) {
     if (!confirm('Padam rekod ini?')) return;
-    try { await api.tulis(action, body); toast('Dipadam.'); api.kosongkanCache(); viewAcara(); } catch (e) { toast(e.message); }
+    try { await api.tulis(action, body); toast('Dipadam.'); api.kosongkanCache(); viewAcara(tabAcaraAktif); } catch (e) { toast(e.message); }
   }
 
   /* ---------- Profil, tema & banner (admin muat naik) ---------- */
