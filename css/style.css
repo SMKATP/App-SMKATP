@@ -218,3 +218,33 @@ table.bk th { font-size: 11px; color: var(--dim); text-transform: uppercase; }
 .tab-switch{ display:flex; gap:6px; background:var(--field); padding:4px; border-radius:12px; margin:8px 0 12px; }
 .tab-btn{ flex:1; text-align:center; padding:8px 6px; border-radius:9px; color:var(--text); font-size:14px; font-weight:600; text-decoration:none; }
 .tab-btn.active{ background:var(--card); box-shadow:0 1px 3px rgba(0,0,0,.12); }
+
+/* eRKS (ikut SMASRA, tema Apple) */
+.eh-modal{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:flex-end;justify-content:center;z-index:50}
+.eh-modal.buka{display:flex}
+.eh-sheet{width:100%;max-width:520px;max-height:92vh;overflow:auto;background:var(--card);border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px}
+.eh-sheet-head{display:flex;justify-content:space-between;align-items:center;font-size:17px}
+.eh-x{border:0;background:var(--field);color:var(--text);width:30px;height:30px;border-radius:15px;font-size:14px;cursor:pointer}
+.eh-label{font-size:13px;color:var(--dim);margin-top:4px}
+.eh-field{flex:1;display:flex;flex-direction:column;gap:4px}
+.eh-muted{font-size:13px;color:var(--dim)}
+.eh-err{color:var(--red);font-size:13px;min-height:0}
+.eh-badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;letter-spacing:.2px;color:#fff}
+.eh-tepat{background:var(--green)}
+.eh-lewat{background:var(--orange)}
+.eh-rekod{background:var(--accent)}
+.eh-belum{background:var(--red)}
+.eh-opsyen{display:flex;align-items:center;gap:12px;width:100%;background:var(--card);border:0;border-radius:16px;padding:14px;margin:8px 0;text-align:left;color:var(--text);cursor:pointer;font-family:inherit}
+.eh-ikon{width:40px;height:40px;border-radius:12px;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
+.eh-opsyen-teks{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.eh-chev{font-size:22px;color:var(--dim)}
+.eh-subbar{display:flex;gap:6px;background:var(--field);padding:4px;border-radius:10px;margin:0 0 12px}
+.eh-subbar button{flex:1;border:0;background:transparent;padding:7px;border-radius:8px;color:var(--text);font-family:inherit;font-weight:600;cursor:pointer}
+.eh-subbar button.aktif{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.eh-muka-nav{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0}
+.eh-muka-label{font-weight:700;margin:6px 2px}
+.eh-baris-tapis{display:flex;gap:6px;flex-wrap:wrap}
+.eh-baris-tapis .input{flex:1;min-width:110px}
+.eh-baris-tarikh{display:flex;justify-content:space-between;align-items:center}
+.eh-baris-staf{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.bk-nama{font-weight:600}

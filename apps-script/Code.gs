@@ -8,6 +8,7 @@ const CFG = {
   SPREADSHEET_ID: '14QhBD0becWR-hFMmSlvJY8h--XzgDiUXHHjm6wsMHKg', // Sheet "App SMKATP"
   GOOGLE_CLIENT_ID: '1060993346407-q3uj2m4jjgafm444bb5n16maifsalks7.apps.googleusercontent.com',
   BANNER_FOLDER_ID: '1YpDnMrhoqQw16iQA_QOCTkCBZYxw6X0d',
+  LOKASI_SEKOLAH: 'SMKA Tun Perak, Jasin', // lokasi kehadiran dikunci
   LEWAT_SELEPAS: '07:45',
   TZ: 'Asia/Kuala_Lumpur',
   ROLE_ADMIN: ['admin app', 'admin', 'pentadbir'],
@@ -138,19 +139,40 @@ function latLngStr_(p) {
   return lat.toFixed(6) + ', ' + lng.toFixed(6);
 }
 
+/* Peraturan masa masuk ikut SMASRA (dbClassifyDay):
+   - Jawatan dalam senarai AWAL 7:30 -> had 07:30; selain itu 08:00.
+   - GURU KKQ: Isnin & Jumaat had 07:30; Selasa-Khamis had 10:00. */
+const AWAL_730 = ['PENGETUA', 'PK PENTADBIRAN', 'PK HAL EHWAL MURID', 'PK KOKURIKULUM', 'PK TINGKATAN 6',
+  'GKMP SAINS & MATEMATIK', 'GKMP T&V', 'GKMP KEMANUSIAAN', 'GKMP BAHASA', 'GKMP PAIBA', 'PPP', 'GURU', 'PEMBANTU MAKMAL'];
+
+function hadMinit_(jawatan, tarikh) {
+  const j = String(jawatan || '').toUpperCase().trim();
+  if (j.indexOf('GURU KKQ') !== -1) {
+    const hari = new Date(tarikh + 'T00:00:00').getDay(); // 0=Ahad ... 5=Jumaat
+    return (hari === 1 || hari === 5) ? 450 : 600;
+  }
+  return AWAL_730.some(k => j.indexOf(k) !== -1) ? 450 : 480;
+}
+
+function statusMasuk_(jawatan, masa, tarikh) {
+  const [h, m] = String(masa).split(':').map(Number);
+  return (h * 60 + m) > hadMinit_(jawatan, tarikh) ? 'Lewat' : 'Hadir';
+}
+
 function rekodMasuk_(user, p) {
   const sh = sheet_(CFG.SHEET.KEHADIRAN);
   const sekarang = new Date();
   const tarikh = Utilities.formatDate(sekarang, CFG.TZ, 'yyyy-MM-dd');
   const masa = Utilities.formatDate(sekarang, CFG.TZ, 'HH:mm');
   const lokasi = latLngStr_(p);
+  const jenis = p.tujuan === 'Masa Keluar' ? 'Keluar' : 'Masuk';
   const rows = bacaRekod_();
-  if (rows.some(r => r.tarikh === tarikh && r.emel === user.emel && r.jenis === 'Masuk')) {
-    throw new Error('Anda sudah daftar masuk hari ini.');
+  if (rows.some(r => r.tarikh === tarikh && r.emel === user.emel && r.jenis === jenis)) {
+    throw new Error('Anda sudah rekod ' + (jenis === 'Masuk' ? 'masa masuk' : 'masa keluar') + ' hari ini.');
   }
-  const status = masa > CFG.LEWAT_SELEPAS ? 'Lewat' : 'Hadir';
-  sh.appendRow([tarikh, '', masa, user.emel, user.nama, user.jawatan, status, lokasi, 'Masuk', 'Lokasi GPS']);
-  return { rekod: { tarikh, masa, status, lokasi } };
+  const status = jenis === 'Masuk' ? statusMasuk_(user.jawatan, masa, tarikh) : '';
+  sh.appendRow([tarikh, '', masa, user.emel, user.nama, user.jawatan, status, lokasi, jenis, 'Lokasi GPS']);
+  return { rekod: { tarikh, masa, status, lokasi, jenis } };
 }
 
 function kemasKiniKehadiran_(admin, p) {
@@ -186,11 +208,20 @@ function waktuSolat_(zone, period) {
   return out;
 }
 
+const TUJUAN_KEBERADAAN = ['Cuti Rehat', 'Cuti Rehat Khas', 'Cuti Sakit', 'Cuti Tanpa Rekod',
+  'Urusan Rasmi', 'Temu Janji Klinik/Hospital', 'Kebenaran Meninggalkan Pejabat', 'Lain-lain'];
+
 function keberadaanSimpan_(user, p) {
   const lokasi = latLngStr_(p);
-  const tarikhMula = String(p.tarikhMula || '');
-  const tarikhTamat = String(p.tarikhTamat || tarikhMula);
-  sheet_(CFG.SHEET.KEHADIRAN).appendRow([tarikhMula, tarikhTamat, '', user.emel, user.nama, user.jawatan, 'Di luar', lokasi, 'Keberadaan', [p.tujuan, p.perkara].filter(Boolean).join(' · ')]);
+  const mula = String(p.tarikhMula || ''), tamat = String(p.tarikhTamat || mula);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(mula)) throw new Error('Tarikh mula tidak sah.');
+  if (tamat < mula) throw new Error('Tarikh tamat mesti sama atau selepas tarikh mula.');
+  if (TUJUAN_KEBERADAAN.indexOf(p.tujuan) === -1) throw new Error('Sila pilih tujuan yang sah.');
+  const catatan = JSON.stringify({
+    tujuan: p.tujuan, perkara: String(p.perkara || ''), tempat: String(p.tempat || ''),
+    masaMula: String(p.masaMula || ''), masaTamat: String(p.masaTamat || '')
+  });
+  sheet_(CFG.SHEET.KEHADIRAN).appendRow([mula, tamat, String(p.masaMula || ''), user.emel, user.nama, user.jawatan, 'Di luar', lokasi, 'Keberadaan', catatan]);
   return { ok: true };
 }
 
@@ -217,9 +248,16 @@ function bacaRekod_() {
 
 function buku_(user, bulan) {
   const b = bulanSah_(bulan);
-  let rows = bacaRekod_().filter(r => r.tarikh.indexOf(b) === 0 && r.jenis === 'Masuk');
-  if (!user.isAdmin) rows = rows.filter(r => r.emel === user.emel);
-  return { bulan: b, rekod: rows };
+  let rows = bacaRekod_().filter(r => {
+    const akhir = (r.tarikhTamat || r.tarikh).slice(0, 7);
+    return r.tarikh.slice(0, 7) <= b && akhir >= b; // rekod Keberadaan yang merentasi bulan juga termasuk
+  });
+  let roster = bacaStaf_(false).map(x => ({ emel: x.emel1 || x.emel2, nama: x.nama, jawatan: x.jawatan }));
+  if (!user.isAdmin) {
+    rows = rows.filter(r => r.emel === user.emel);
+    roster = roster.filter(x => x.emel === user.emel);
+  }
+  return { bulan: b, rekod: rows, roster: roster };
 }
 
 function analisisSemua_(bulan) {

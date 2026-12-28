@@ -73,28 +73,37 @@
 
   /* ---------- Penghala ---------- */
   const PAPARAN = {
-    utama: viewUtama, kehadiran: viewKehadiran, keberadaan: viewKeberadaan,
-    individu: viewIndividu, buku: viewBuku, analisis: viewAnalisis,
+    utama: viewUtama, kehadiran: () => window.ehErks.kehadiran(), individu: viewIndividu,
+    buku: () => window.ehErks.buku(), analisis: viewAnalisis,
     acara: () => viewAcara('acara'), takwim: () => viewAcara('takwim'), profil: viewProfil
   };
-  const AUTO_SEGAR = ['utama', 'individu', 'buku', 'analisis'];
+  const AUTO_SEGAR = ['utama', 'individu', 'analisis'];
 
   /* Tab Kehadiran (seperti SMASRA): semua paparan kehadiran ada di bawah satu bar tab */
-  const TAB_KH = [['kehadiran', 'Harian'], ['keberadaan', 'Keberadaan'], ['individu', 'Individu'], ['buku', 'Buku'], ['analisis', 'Analisis', true]];
+  const TAB_KH = [['kehadiran', 'e-Hudur'], ['analisis', 'Analisis e-Hudur'], ['buku', 'Buku Kehadiran']];
   function tabKh(aktif) {
-    return `<div class="tab-switch">${TAB_KH.filter(t => !t[2] || profil.isAdmin).map(([k, l]) =>
+    return `<div class="tab-switch">${TAB_KH.map(([k, l]) =>
       `<a href="#${k}" class="tab-btn ${k === aktif ? 'active' : ''}">${l}</a>`).join('')}</div>`;
   }
+  /* Sub-tab Analisis: Semua (admin) | Individu */
+  let subAnalisis = 'individu';
+  function subBar() {
+    if (!profil.isAdmin) return '';
+    return `<div class="eh-subbar">
+      <button type="button" class="${subAnalisis === 'semua' ? 'aktif' : ''}" onclick="ehSubAnalisis('semua')">Semua</button>
+      <button type="button" class="${subAnalisis === 'individu' ? 'aktif' : ''}" onclick="ehSubAnalisis('individu')">Individu</button></div>`;
+  }
+  function viewAnalisis() {
+    if (!profil.isAdmin) subAnalisis = 'individu';
+    if (subAnalisis === 'semua') return viewAnalisisSemua();
+    return viewIndividu();
+  }
+  window.ehSubAnalisis = function (s) { subAnalisis = s; viewAnalisis(); };
 
   function route() {
     if (!profil) return;
     let r = (location.hash || '#utama').slice(1);
     if (!PAPARAN[r]) r = 'utama';
-    if (r === 'analisis' && !profil.isAdmin) {
-      toast('Analisis semua hanya untuk admin app, admin dan pentadbir.');
-      location.hash = '#utama';
-      return;
-    }
     clearInterval(autoTimer);
     clearInterval(bannerTimer);
     document.querySelectorAll('[data-r]').forEach(a => a.classList.toggle('aktif', a.dataset.r === r));
@@ -250,147 +259,11 @@
   }
   const KOD_KH = { Hadir: 'H', Lewat: 'L', 'Tak Hadir': 'T' };
 
-  /* ---------- Kehadiran (daftar masuk sendiri, lokasi dikunci; admin key-in H/L/T) ---------- */
-  let kaStaf = [], kaState = {};
-  function viewKehadiran() {
-    $('#view').innerHTML = `
-      ${tabKh('kehadiran')}
-      <h2 class="tajuk">Kehadiran</h2>
-      <div class="kad">
-        <div class="label">Lokasi GPS (dikunci)</div>
-        <div class="bar-lock" style="margin-top:8px"><input class="input" id="lok-kh" value="Mendapatkan lokasi…" readonly>
-        <svg width="16" height="16" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2" fill="#8E8E93"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="#8E8E93" stroke-width="2"/></svg></div>
-      </div>
-      <div class="kad"><div class="tajuk-kad" id="status-kh">Memuatkan…</div>
-        <div style="margin-top:12px"><button class="btn" id="btn-daftar">Daftar Masuk</button></div>
-      </div>
-      ${profil.isAdmin ? `
-      <div class="label">Key-in Admin · Guru &amp; Staf</div>
-      <div class="kotak">
-        <div class="baris" style="display:flex;justify-content:space-between;align-items:center"><span>Tarikh</span><input type="date" class="input" id="ka-tarikh" value="${hariIni()}" style="width:auto"></div>
-        <div id="ka-senarai"><div class="baris muted">Memuatkan staf…</div></div>
-      </div>
-      <button class="btn" id="btn-ka" style="margin-top:8px">Simpan Key-in</button>` : ''}
-      <div class="label">Rekod Bulan Ini</div>
-      <div class="kotak" id="rekod-saya"></div>`;
-    $('#btn-daftar').onclick = daftarMasuk;
-    dapatkanLokasi()
-      .then(l => { const el = $('#lok-kh'); if (el) el.value = fmtLatLng(l); })
-      .catch(e => { const el = $('#lok-kh'); if (el) el.value = e.message; });
-    muatBuku(bulanIni(), rekod => {
-      statusHari(rekod);
-      const saya = rekod.filter(r => r.emel === profil.emel).slice().reverse();
-      const el = $('#rekod-saya');
-      if (el) el.innerHTML = saya.length ? saya.map(r => `<div class="baris"><div style="display:flex;justify-content:space-between"><b>${esc(r.tarikh)}</b>${chipStatus(r.status)}</div><div class="muted">${esc(r.masa)} · ${esc(r.lokasi)}</div></div>`).join('') : '<div class="baris muted">Tiada rekod.</div>';
-      const st = $('#status-kh');
-      if (st) st.textContent = $('#status-hari') ? $('#status-hari').textContent : '';
-    });
-    if (profil.isAdmin) initKeyIn();
-  }
-
-  function initKeyIn() {
-    $('#ka-tarikh').onchange = () => muatKeyIn();
-    $('#btn-ka').onclick = simpanKeyIn;
-    api.swr('staf', 'senarai_staf', {}, d => { kaStaf = d.staf || []; muatKeyIn(); }).catch(e => toast(e.message));
-  }
-
-  function muatKeyIn() {
-    const tarikh = $('#ka-tarikh').value || hariIni();
-    muatBuku(tarikh.slice(0, 7), rekod => {
-      kaState = {};
-      rekod.filter(r => r.tarikh === tarikh && r.jenis === 'Masuk' && KOD_KH[r.status])
-        .forEach(r => { kaState[r.emel] = KOD_KH[r.status]; });
-      paparKeyIn();
-    });
-  }
-
-  function paparKeyIn() {
-    const el = $('#ka-senarai');
-    if (!el) return;
-    el.innerHTML = kaStaf.map(s => `
-      <div class="baris" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <div style="min-width:0"><b>${esc(s.nama)}</b><div class="muted">${esc(s.jawatan)}</div></div>
-        <div class="seg">${['H', 'L', 'T'].map(k => `<button type="button" class="${kaState[s.emel] === k ? 'aktif' : ''}" data-emel="${esc(s.emel)}" data-kod="${k}">${k}</button>`).join('')}</div>
-      </div>`).join('') || '<div class="baris muted">Tiada staf dalam DatabaseStaff.</div>';
-    el.querySelectorAll('[data-emel]').forEach(b => b.onclick = () => {
-      const e = b.dataset.emel, k = b.dataset.kod;
-      kaState[e] = kaState[e] === k ? '' : k;
-      paparKeyIn();
-    });
-  }
-
-  async function simpanKeyIn() {
-    const tarikh = $('#ka-tarikh').value;
-    const items = Object.keys(kaState).filter(e => kaState[e]).map(e => ({ emel: e, status: kaState[e] }));
-    if (!tarikh) return toast('Sila pilih tarikh.');
-    if (!items.length) return toast('Pilih H, L atau T untuk sekurang-kurangnya seorang staf.');
-    const btn = $('#btn-ka');
-    btn.disabled = true;
-    try {
-      const l = await dapatkanLokasi();
-      const r = await api.tulis('kehadiran_kemas_kini', { tarikh, items, lat: l.lat, lng: l.lng });
-      api.kosongkanCache();
-      toast(`Key-in disimpan: ${r.jumlah} rekod.`);
-    } catch (e) { toast(e.message); } finally { btn.disabled = false; }
-  }
-
-  /* ---------- Keberadaan (lokasi lat, lng boleh diubah: taip, seret penanda, atau GPS) ---------- */
-  function viewKeberadaan() {
-    $('#view').innerHTML = `
-      ${tabKh('keberadaan')}
-      <h2 class="tajuk">Keberadaan</h2>
-      <div class="kad">
-        <div class="label" style="margin-bottom:10px">Isi Keberadaan</div>
-        <div style="display:flex;flex-direction:column;gap:8px">
-          <div class="gred"><label style="flex:1"><span class="muted">Tarikh mula</span><input type="date" class="input" id="k-mula" value="${hariIni()}"></label>
-          <label style="flex:1"><span class="muted">Tarikh tamat</span><input type="date" class="input" id="k-tamat" value="${hariIni()}"></label></div>
-          <label><span class="muted">Tujuan</span><select class="input" id="k-tujuan"><option>Mesyuarat</option><option>Kursus</option><option>Lawatan</option><option>Lain-lain</option></select></label>
-          <label><span class="muted">Perkara</span><input class="input" id="k-perkara" placeholder="Cth: Mesyuarat LPK"></label>
-          <label><span class="muted">Lokasi (lat, lng) · boleh diubah</span>
-            <div class="gred"><input class="input" id="k-lokasi" placeholder="2.436600, 102.239900" style="flex:1"><button type="button" class="btn lembut" id="k-gps" style="width:auto">GPS</button></div></label>
-          <div id="k-peta" class="peta-kecil"></div>
-          <button class="btn" id="btn-kb">Simpan</button>
-        </div>
-      </div>`;
-    let peta = null, penanda = null;
-    const kLok = $('#k-lokasi');
-    function tetapLokasi(l) {
-      kLok.value = fmtLatLng(l);
-      if (!window.L) return;
-      if (!peta) {
-        peta = L.map('k-peta', { attributionControl: false }).setView([l.lat, l.lng], 16);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(peta);
-        penanda = L.marker([l.lat, l.lng], { draggable: true }).addTo(peta);
-        penanda.on('dragend', () => { const p = penanda.getLatLng(); kLok.value = fmtLatLng({ lat: p.lat, lng: p.lng }); });
-      } else {
-        penanda.setLatLng([l.lat, l.lng]);
-        peta.setView([l.lat, l.lng], 16);
-      }
-    }
-    kLok.onchange = () => { const l = lokasiDari(kLok.value); if (l) tetapLokasi(l); else toast('Format lokasi: lat, lng'); };
-    $('#k-gps').onclick = async () => { try { tetapLokasi(await dapatkanLokasi()); } catch (e) { toast(e.message); } };
-    dapatkanLokasi().then(tetapLokasi).catch(e => toast(e.message));
-    $('#btn-kb').onclick = async () => {
-      const l = lokasiDari(kLok.value);
-      if (!l) return toast('Lokasi tidak sah. Guna format: lat, lng');
-      const btn = $('#btn-kb');
-      btn.disabled = true;
-      try {
-        await api.tulis('keberadaan_simpan', {
-          tarikhMula: $('#k-mula').value, tarikhTamat: $('#k-tamat').value,
-          tujuan: $('#k-tujuan').value, perkara: $('#k-perkara').value.trim(), lat: l.lat, lng: l.lng
-        });
-        toast('Keberadaan disimpan.');
-        $('#k-perkara').value = '';
-      } catch (e) { toast(e.message); } finally { btn.disabled = false; }
-    };
-  }
-
   /* ---------- Analisis Individu (semua boleh; admin pilih staf; lokasi lat, lng dipaparkan) ---------- */
   async function viewIndividu() {
     const bulan = (document.querySelector('#bulan-ind') || {}).value || bulanIni();
     $('#view').innerHTML = `
-      ${tabKh('individu')}
+      ${tabKh('analisis')}${subBar()}
       <h2 class="tajuk">Analisis Individu</h2>
       <div class="kotak">
         <div class="baris" style="display:flex;justify-content:space-between;align-items:center"><span>Bulan</span><input type="month" class="input" id="bulan-ind" value="${bulan}" style="width:auto"></div>
@@ -423,33 +296,16 @@
     });
   }
 
-  /* ---------- Buku Kehadiran (admin lihat semua; lain lihat diri sendiri) ---------- */
-  function viewBuku() {
-    $('#view').innerHTML = `
-      ${tabKh('buku')}
-      <h2 class="tajuk">Buku Kehadiran</h2>
-      <div class="kotak"><div class="baris" style="display:flex;justify-content:space-between;align-items:center"><span>Bulan</span><input type="month" class="input" id="bulan-bk" value="${bulanIni()}" style="width:auto"></div></div>
-      <div class="jadual-wrap"><table class="bk"><thead><tr><th>Bil</th><th>Tarikh</th><th>Nama</th><th>Masa</th><th>Status</th></tr></thead><tbody id="bk-tb"></tbody></table></div>
-      <div class="muted">${profil.isAdmin ? 'Admin: semua staf dipaparkan.' : 'Anda hanya boleh melihat rekod sendiri.'}</div>`;
-    $('#bulan-bk').onchange = () => viewBuku();
-    muatBuku($('#bulan-bk').value, rekod => {
-      const tb = $('#bk-tb');
-      if (!tb) return;
-      const senarai = rekod.slice().sort((a, b) => (a.tarikh + a.nama).localeCompare(b.tarikh + b.nama));
-      tb.innerHTML = senarai.length ? senarai.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.tarikh)}</td><td>${esc(r.nama)}</td><td>${esc(r.masa)}</td><td>${chipStatus(r.status)}</td></tr>`).join('') : '<tr><td colspan="5" class="muted">Tiada rekod.</td></tr>';
-    });
-  }
-
   /* ---------- Analisis Semua (admin sahaja) ---------- */
-  function viewAnalisis() {
+  function viewAnalisisSemua() {
     if (!profil.isAdmin) return;
     const bulan = (document.querySelector('#bulan-as') || {}).value || bulanIni();
     $('#view').innerHTML = `
-      ${tabKh('analisis')}
+      ${tabKh('analisis')}${subBar()}
       <h2 class="tajuk">Analisis Semua</h2>
       <div class="kotak"><div class="baris" style="display:flex;justify-content:space-between;align-items:center"><span>Bulan</span><input type="month" class="input" id="bulan-as" value="${bulan}" style="width:auto"></div></div>
       <div class="jadual-wrap"><table class="bk"><thead><tr><th>Nama</th><th>Jawatan</th><th>Hadir</th><th>Lewat</th><th>Luar</th><th>%</th></tr></thead><tbody id="as-tb"></tbody></table></div>`;
-    $('#bulan-as').onchange = () => viewAnalisis();
+    $('#bulan-as').onchange = () => viewAnalisisSemua();
     api.swr('analisis_' + bulan, 'analisis_semua', { bulan }, d => {
       const tb = $('#as-tb');
       if (!tb) return;
@@ -581,6 +437,12 @@
       toast('Banner dimuat naik.');
     } catch (e) { toast(e.message); }
   }
+
+  /* ---------- Konteks untuk erks.js ---------- */
+  window.ehCtx = {
+    api, toast, esc, route, tabKh, hariIni, bulanIni, fmtLatLng, lokasiDari, dapatkanLokasi,
+    get profil() { return profil; }
+  };
 
   /* ---------- Permulaan ---------- */
   document.addEventListener('DOMContentLoaded', () => {
