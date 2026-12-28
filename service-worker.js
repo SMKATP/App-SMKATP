@@ -23,13 +23,11 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   // Hanya fail sendiri (same-origin) dan GET. Apps Script, Google & CDN dibiarkan terus ke rangkaian.
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  // Rangkaian dahulu (elak fail lama bercampur dengan fail baharu); cache hanya bila offline
   e.respondWith(
-    caches.match(e.request).then((cached) => {
-      const rangkaian = fetch(e.request).then((resp) => {
-        if (resp && resp.ok) caches.open(VERSI).then((c) => c.put(e.request, resp.clone()));
-        return resp;
-      }).catch(() => cached);
-      return cached || rangkaian;
-    })
+    fetch(e.request).then((resp) => {
+      if (resp && resp.ok) caches.open(VERSI).then((c) => c.put(e.request, resp.clone()));
+      return resp;
+    }).catch(() => caches.match(e.request))
   );
 });

@@ -32,10 +32,28 @@
   pasangTema(localStorage.getItem('eh_theme') || 'light');
 
   /* ---------- Log masuk ---------- */
+  let gsiSiap = false, cubaLepas = false;
   function initGsi() {
     if (!(window.google && google.accounts && google.accounts.id)) return setTimeout(initGsi, 200);
-    google.accounts.id.initialize({ client_id: EH_CONFIG.GOOGLE_CLIENT_ID, callback: onCredential, auto_select: false });
+    google.accounts.id.initialize({ client_id: EH_CONFIG.GOOGLE_CLIENT_ID, callback: onCredential, auto_select: true, cancel_on_tap_outside: false });
     google.accounts.id.renderButton($('#gsi-btn'), { theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', locale: 'ms', width: 280 });
+    gsiSiap = true;
+    if (cubaLepas) cubaSenyap();
+  }
+
+  /* Dapatkan token baharu secara senyap (One Tap / auto-select) — tak minta pilih akaun semula */
+  function cubaSenyap() {
+    if (!gsiSiap) { cubaLepas = true; return; }
+    google.accounts.id.prompt(n => {
+      if (n.isNotDisplayed() || n.isSkippedMoment()) {
+        if (!api.getToken() || api.tokenTamat(api.getToken())) tunjukLogMasuk();
+      }
+    });
+  }
+
+  function tunjukLogMasuk() {
+    $('#app').hidden = true;
+    $('#login').hidden = false;
   }
 
   async function onCredential(resp) {
@@ -49,9 +67,13 @@
       const r = await api.baca('login');
       tunjukApp(r.profil);
     } catch (e) {
-      $('#login-err').textContent = e.message;
-      if (!api.getToken()) return;
-      api.setToken('');
+      if (!api.getToken()) {
+        // Token tamat/tiada: cuba semula secara senyap jika profil sudah ada, jangan minta pilih akaun
+        if (profil) return cubaSenyap();
+        $('#login-err').textContent = e.message;
+      } else {
+        $('#login-err').textContent = e.message;
+      }
     }
   }
 
@@ -111,6 +133,7 @@
 
   function route() {
     if (!profil) return;
+    if (!api.getToken() || api.tokenTamat(api.getToken())) cubaSenyap(); // token 1 jam: segarkan senyap
     let r = (location.hash || '#utama').slice(1);
     if (!PAPARAN[r]) r = 'utama';
     clearInterval(autoTimer);
@@ -118,7 +141,8 @@
     document.querySelectorAll('[data-r]').forEach(a => a.classList.toggle('aktif', a.dataset.r === r));
     tutupMenu();
     window.scrollTo(0, 0);
-    PAPARAN[r]();
+    try { PAPARAN[r](); }
+    catch (e) { $('#view').innerHTML = `<div class="kad muted">Ralat memuatkan halaman: ${esc(e.message)}</div>`; }
     if (AUTO_SEGAR.includes(r)) autoTimer = setInterval(() => PAPARAN[r](), 60000); // segar data langsung
   }
 
@@ -381,10 +405,14 @@
     $('#login-logo').onerror = () => { $('#login-logo').style.display = 'none'; };
     initGsi();
     const simpanan = localStorage.getItem('eh_profil');
-    if (api.getToken() && !api.tokenTamat(api.getToken()) && simpanan) {
-      tunjukApp(JSON.parse(simpanan)); // papar serta-merta dari cache
-      masuk();                          // kemas kini staf/profil dari DatabaseStaff
-    } else if (api.getToken()) {
+    const token = api.getToken();
+    if (simpanan) {
+      tunjukApp(JSON.parse(simpanan)); // papar terus dari cache, tanpa pilih akaun
+      if (token && !api.tokenTamat(token)) masuk(); // kemas kini staf/profil dari DatabaseStaff
+      else cubaSenyap();                             // token tamat: dapatkan semula secara senyap
+    } else if (token && !api.tokenTamat(token)) {
+      masuk();
+    } else {
       api.setToken('');
     }
   });

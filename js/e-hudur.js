@@ -62,8 +62,9 @@
         <button type="button" class="tab-btn active" data-t="Masa Masuk">Masa Masuk</button>
         <button type="button" class="tab-btn" data-t="Masa Keluar">Masa Keluar</button>
       </div>
-      <div class="eh-label">Lokasi GPS (dikunci)</div>
+      <div class="eh-label">Lokasi semasa</div>
       <input class="input" id="eh-kh-lok" value="Mendapatkan lokasi…" readonly>
+      <button type="button" class="link-kembang" id="eh-kh-segar">Kemas kini lokasi</button>
       <div id="eh-peta" class="peta-kecil"></div>
       <div class="eh-err" id="eh-err"></div>
       <button class="btn" id="eh-hantar" type="button">Hantar Rekod</button>`);
@@ -72,11 +73,20 @@
       tujuan = b.dataset.t;
       document.querySelectorAll('#eh-tujuan [data-t]').forEach(x => x.classList.toggle('active', x === b));
     });
-    try {
-      const l = await ctx().dapatkanLokasi();
-      $('eh-kh-lok').value = ctx().fmtLatLng(l);
-      peta = petaRingkas('eh-peta', l, null);
-    } catch (e) { $('eh-kh-lok').value = e.message; }
+    // Lokasi sentiasa lokasi semasa: diambil semasa borang dibuka, boleh dikemas kini, dan diambil semula semasa hantar
+    const kemasKini = async () => {
+      const btn = $('eh-kh-segar');
+      if (btn) btn.disabled = true;
+      try {
+        const l = await ctx().dapatkanLokasi();
+        $('eh-kh-lok').value = ctx().fmtLatLng(l);
+        if (peta) { peta.map.setView([l.lat, l.lng], 16); peta.marker.setLatLng([l.lat, l.lng]); }
+        else peta = petaRingkas('eh-peta', l, null);
+      } catch (e) { $('eh-kh-lok').value = e.message; }
+      if (btn) btn.disabled = false;
+    };
+    $('eh-kh-segar').onclick = kemasKini;
+    await kemasKini();
 
     $('eh-hantar').onclick = async () => {
       const btn = $('eh-hantar');
