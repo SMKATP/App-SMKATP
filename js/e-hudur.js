@@ -521,5 +521,5 @@
     }).join('') : '<div class="baris muted">Tiada rekod untuk bulan ini.</div>';
   }
 
-  window.ehErks = { kehadiran, buku, analisis };
+  window.ehErks = { kehadiran, buku, analisis, bukaKehadiran };
 })();

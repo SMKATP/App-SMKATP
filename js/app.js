@@ -60,7 +60,6 @@
     localStorage.setItem('eh_profil', JSON.stringify(p));
     $('#login').hidden = true;
     $('#app').hidden = false;
-    $('#top-guru').textContent = p.nama;
     $('#dr-guru').textContent = p.nama + ' · ' + (p.jawatan || '');
     document.querySelectorAll('[data-admin]').forEach(el => { el.hidden = !p.isAdmin; });
     mulaJam();
@@ -243,7 +242,7 @@
     if (!rkBulan) rkBulan = bulanIni();
     $('#rk-prev').onclick = () => { rkBulan = tukarBulan(rkBulan, -1); muatRekodSaya(); };
     $('#rk-next').onclick = () => { rkBulan = tukarBulan(rkBulan, 1); muatRekodSaya(); };
-    $('#btn-masuk').onclick = daftarMasuk;
+    $('#btn-masuk').onclick = () => window.ehErks.bukaKehadiran(); // borang Kehadiran (sama seperti halaman e-Hudur)
     $('#btn-lanjut').onclick = togolAcara;
     api.swr('banner', 'banner', {}, d => bannerPaparkan(d.senarai || [])).catch(() => {});
     api.swr('events', 'events', {}, d => { senaraiAcara = d.senarai || []; acaraPaparkan(); }).catch(() => {});
@@ -286,21 +285,6 @@
     el.textContent = r ? `Sudah daftar masuk · ${r.masa} (${r.status})` : 'Belum daftar masuk hari ini';
     const btn = $('#btn-masuk');
     if (btn) { btn.hidden = false; btn.disabled = !!r; }
-  }
-
-  async function daftarMasuk() {
-    const btn = $('#btn-masuk');
-    if (btn) btn.disabled = true;
-    try {
-      const l = await dapatkanLokasi();
-      const r = await api.tulis('rekod_masuk', { lat: l.lat, lng: l.lng });
-      toast(`Berjaya: ${r.rekod.status} · ${r.rekod.masa}`);
-      api.kosongkanCache();
-      route();
-    } catch (e) {
-      toast(e.message);
-      if (btn) btn.disabled = false;
-    }
   }
 
   /* ---------- Lokasi GPS (lat, lng) ---------- */
