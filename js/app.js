@@ -1,5 +1,5 @@
 /* e-Hudur — logik utama: log masuk Google, navigasi, Home (Utama), Profil & tema, banner.
-   Modul kehadiran di erks.js; modul Event/kalendar di event.js. */
+   Modul kehadiran di e-hudur.js; modul Event/kalendar di event.js. */
 (function () {
   const $ = (s, r = document) => r.querySelector(s);
   const api = window.ehApi;
@@ -276,7 +276,7 @@
           : (r.status ? `<span class="eh-badge eh-${r.status === 'Lewat' ? 'lewat' : (r.status === 'Tak Hadir' ? 'belum' : 'tepat')}">${esc(r.status)}</span>` : '');
         return `<div class="baris"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><b>${esc(r.tarikh)}${r.tarikhTamat && r.tarikhTamat !== r.tarikh ? ' – ' + esc(r.tarikhTamat) : ''}</b>${kanan}</div><div class="muted">${esc(r.jenis)} · ${esc(r.masa || '-')} · ${esc(r.lokasi)}</div></div>`;
       }).join('') : '<div class="baris muted">Tiada rekod untuk bulan ini.</div>';
-    }).catch(() => {});
+    }).catch(e => { const el = $('#rk-senarai'); if (el) el.innerHTML = `<div class="baris"><b>Gagal baca data kehadiran</b><div class="muted">${esc(e.message)}</div></div>`; });
   }
 
   function statusHari(rekod) {
@@ -385,7 +385,7 @@
     } catch (e) { toast(e.message); }
   }
 
-  /* ---------- Konteks untuk erks.js & event.js ---------- */
+  /* ---------- Konteks untuk e-hudur.js & event.js ---------- */
   window.ehCtx = {
     api, toast, esc, route, tabKh, hariIni, bulanIni, fmtLatLng, lokasiDari, dapatkanLokasi,
     pad, BULAN, BULAN_PENUH,
