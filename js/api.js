@@ -8,6 +8,8 @@
 
   // Tamat tempoh token ID Google (1 jam)
   function tokenTamat(t) {
+    if (!t) return true;
+    if (t.charAt(0) === 'S' && t.indexOf('.') === -1) return false; // sesi 30 hari (diperiksa di server)
     try {
       const p = JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
       return p.exp * 1000 < Date.now();

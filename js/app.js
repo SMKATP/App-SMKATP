@@ -65,6 +65,7 @@
   async function masuk() {
     try {
       const r = await api.baca('login');
+      if (r.sesi) api.setToken(r.sesi); // simpan sesi 30 hari; token Google tak diperlukan lagi
       tunjukApp(r.profil);
     } catch (e) {
       if (!api.getToken()) {
@@ -188,13 +189,11 @@
     document.body.appendChild(d);
   }
 
-  /* ---------- Acara akan datang (Home) ---------- */
-  function kadAcara(e) {
-    const [, m, d] = String(e['Tarikh Mula'] || '--').split('-');
-    return `<div class="acara-kad">
-      <div class="tarikh-kotak"><small>${BULAN[Number(m) - 1] || ''}</small><b>${Number(d) || ''}</b></div>
-      <div style="min-width:0;flex:1"><div style="font-size:15px;font-weight:600">${esc(e.Tajuk)}</div>
-      <div class="muted">${esc(e.Masa || '')} ${esc(e.Lokasi || '')}</div></div></div>`;
+  /* ---------- Acara akan datang: jalur teks bergerak kanan ke kiri (di bawah banner) ---------- */
+  function teksAcara(e) {
+    const [, m, d] = String(e['Tarikh Mula'] || '').split('-');
+    const tarikh = d ? `${Number(d)} ${BULAN[Number(m) - 1] || ''}` : '';
+    return `<span class="jalur-item"><b>${esc(tarikh)}</b> ${esc(e.Tajuk)}${e.Masa ? ' · ' + esc(e.Masa) : ''}${e.Lokasi ? ' · ' + esc(e.Lokasi) : ''}</span>`;
   }
 
   function acaraAkanDatang() {
@@ -205,24 +204,28 @@
   }
 
   function acaraPaparkan() {
-    const atas = $('#acara-atas');
-    if (!atas) return;
+    const jalur = $('#acara-jalur');
+    if (!jalur) return;
     const akan = acaraAkanDatang();
-    atas.innerHTML = akan.slice(0, 2).map(kadAcara).join('') || '<div class="kad muted">Tiada acara akan datang.</div>';
-    $('#acara-lanjut').innerHTML = akan.slice(2).map(kadAcara).join('');
-    $('#btn-lanjut').hidden = akan.length <= 2;
-  }
-
-  function togolAcara() {
-    const buka = $('#acara-lanjut').classList.toggle('buka');
-    $('#btn-lanjut').textContent = buka ? 'Tutup ▴' : 'Lihat lagi ▾';
+    const sep = '<span class="jalur-sep">•</span>';
+    const isi = akan.length ? akan.map(teksAcara).join(sep) : '<span class="jalur-item">Tiada acara akan datang.</span>';
+    const blok = `<span class="jalur-blok">${isi}${sep}</span>`;
+    jalur.innerHTML = `<div class="jalur-track">${blok}${blok}</div>`;
+    // Ukur supaya gerakan sentiasa bermula dari tepi kanan dan berulang tanpa putus
+    requestAnimationFrame(() => {
+      const trk = jalur.querySelector('.jalur-track');
+      const w = trk.querySelector('.jalur-blok').getBoundingClientRect().width;
+      const c = jalur.clientWidth;
+      trk.style.setProperty('--mula', c + 'px');
+      trk.style.setProperty('--akhir', (-w) + 'px');
+      trk.style.animationDuration = ((c + w) / 40) + 's'; // kelajuan ~40px/saat
+    });
   }
 
   /* ---------- Menu Utama (ikut screenshot) ---------- */
   const IKON = {
     pengurusan: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h5"/></svg>',
     kurikulum: '<svg viewBox="0 0 24 24"><path d="M3 6.5l9-3.5 9 3.5-9 3.5z"/><path d="M7 8.8V14c0 1.2 2.2 2.6 5 2.6s5-1.4 5-2.6V8.8"/></svg>',
-    t6: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H4z"/><path d="M8 20h8M12 16v4"/></svg>',
     hem: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>',
     koku: '<svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M3 20c.8-3 2.6-4.5 5-4.5s4.2 1.5 5 4.5M11 20c.8-3 2.6-4.5 5-4.5s4.2 1.5 5 4.5"/></svg>',
     staf: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M9 3v4M15 3v4M9 15l2 2 4-4"/></svg>'
@@ -230,7 +233,6 @@
   const MENU_UTAMA = [
     { label: 'Pengurusan', ikon: IKON.pengurusan, akan: true },
     { label: 'Kurikulum', ikon: IKON.kurikulum, akan: true },
-    { label: 'Pengurusan T6', ikon: IKON.t6, akan: true },
     { label: 'HEM', ikon: IKON.hem, akan: true },
     { label: 'KOKU', ikon: IKON.koku, akan: true },
     { label: 'Kehadiran Staf', ikon: IKON.staf, href: '#kehadiran' }
@@ -240,6 +242,7 @@
     $('#view').innerHTML = `
       <div class="salam">Selamat Datang, <b>${esc(profil.nama)}</b></div>
       <div id="banner-slot"></div>
+      <div class="jalur" id="acara-jalur" aria-label="Acara akan datang"></div>
       <div class="label">Menu Utama</div>
       <div class="menu-grid">${MENU_UTAMA.map(m => m.href
         ? `<a class="menu-tile" href="${m.href}"><span class="ikon">${m.ikon}</span>${esc(m.label)}</a>`
@@ -257,17 +260,13 @@
         <button class="btn" id="btn-masuk" type="button">Daftar masuk e-Hudur</button>
         <div class="kotak" id="rk-senarai" style="margin-top:10px"><div class="baris muted">Memuatkan…</div></div>
       </div>
-      <div class="label">Acara Akan Datang</div>
-      <div class="acara-senarai" id="acara-atas"></div>
-      <div class="acara-lanjut" id="acara-lanjut"></div>
-      <button class="link-kembang" id="btn-lanjut" hidden>Lihat lagi ▾</button>`;
+      `;
 
     document.querySelectorAll('[data-akan]').forEach(b => b.onclick = () => toast(b.dataset.akan + ' · Akan datang'));
     if (!rkBulan) rkBulan = bulanIni();
     $('#rk-prev').onclick = () => { rkBulan = tukarBulan(rkBulan, -1); muatRekodSaya(); };
     $('#rk-next').onclick = () => { rkBulan = tukarBulan(rkBulan, 1); muatRekodSaya(); };
     $('#btn-masuk').onclick = () => window.ehErks.bukaKehadiran(); // borang Kehadiran (sama seperti halaman e-Hudur)
-    $('#btn-lanjut').onclick = togolAcara;
     api.swr('banner', 'banner', {}, d => bannerPaparkan(d.senarai || [])).catch(() => {});
     api.swr('events', 'events', {}, d => { senaraiAcara = d.senarai || []; acaraPaparkan(); }).catch(() => {});
     muatRekodSaya();
