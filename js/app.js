@@ -194,10 +194,17 @@
   }
 
   /* ---------- Acara akan datang: jalur teks bergerak kanan ke kiri (di bawah banner) ---------- */
+  // Warna teks ikut kategori (sepadan kalendar), ditentukan oleh tema Cerah/Gelap dalam style.css
+  const WARNA_ACARA = {
+    'Pengurusan': '--t-pengurusan', 'Pentadbiran': '--t-pentadbiran', 'Kurikulum': '--t-kurikulum',
+    'Pengurusan Ting.6': '--t-t6', 'HEM': '--t-hem', 'Kokurikulum': '--t-kokurikulum',
+    'Cuti Umum': '--t-cuti-umum', 'Cuti Sekolah': '--t-cuti-sekolah'
+  };
   function teksAcara(e) {
     const [, m, d] = String(e['Tarikh Mula'] || '').split('-');
     const tarikh = d ? `${Number(d)} ${BULAN[Number(m) - 1] || ''}` : '';
-    return `<span class="jalur-item"><b>${esc(tarikh)}</b> ${esc(e.Tajuk)}${e.Masa ? ' · ' + esc(e.Masa) : ''}${e.Lokasi ? ' · ' + esc(e.Lokasi) : ''}</span>`;
+    const warna = WARNA_ACARA[e.Kategori] ? `var(${WARNA_ACARA[e.Kategori]})` : 'var(--text)';
+    return `<span class="jalur-item" style="color:${warna}"><b>${esc(tarikh)}</b> ${esc(e.Tajuk)}${e.Masa ? ' · ' + esc(e.Masa) : ''}${e.Lokasi ? ' · ' + esc(e.Lokasi) : ''}</span>`;
   }
 
   function acaraAkanDatang() {

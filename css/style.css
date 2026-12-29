@@ -6,6 +6,8 @@
   --topbar: rgba(236,240,245,.9);
   --bg-grad: radial-gradient(120% 55% at 50% -8%, rgba(255,255,255,.95) 0%, rgba(255,255,255,0) 62%), linear-gradient(180deg, #F1F3F6 0%, #DCE1E8 52%, #C9CFD8 100%);
   --nav: rgba(255,255,255,.96); --shadow: 0 4px 14px rgba(20,80,160,.13), 0 1px 3px rgba(20,80,160,.08);
+  --t-pengurusan: #0064D6; --t-pentadbiran: #4A46C4; --t-kurikulum: #248A3D; --t-t6: #0A6FA8;
+  --t-hem: #B85C00; --t-kokurikulum: #8E3BB8; --t-cuti-umum: #C7281E; --t-cuti-sekolah: #8A6500;
   color-scheme: light;
 }
 html[data-theme="dark"] {
@@ -14,6 +16,8 @@ html[data-theme="dark"] {
   --green: #30D158; --orange: #FF9F0A; --red: #FF453A; --yellow: #FFD60A;
   --topbar: var(--bg); --bg-grad: var(--bg);
   --nav: rgba(28,28,30,.94); --shadow: 0 4px 14px rgba(0,0,0,.5);
+  --t-pengurusan: #64B5FF; --t-pentadbiran: #8F8DFF; --t-kurikulum: #5EE07E; --t-t6: #5AC8FA;
+  --t-hem: #FFB020; --t-kokurikulum: #D08CFF; --t-cuti-umum: #FF6A60; --t-cuti-sekolah: #FFD60A;
   color-scheme: dark;
 }
 /* Warna kategori acara (Apple) */
@@ -206,12 +210,12 @@ h2.tajuk { margin: 4px 0 0; font-size: 28px; font-weight: 700; letter-spacing: -
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
 
 /* ---------- Jalur acara akan datang (teks bergerak kanan ke kiri) ---------- */
-.jalur { overflow: hidden; border-radius: 14px; background: var(--card); box-shadow: var(--shadow); padding: 11px 0; white-space: nowrap; }
+.jalur { overflow: hidden; padding: 4px 0; white-space: nowrap; }
 .jalur-track { display: inline-flex; align-items: center; will-change: transform; animation: jalur-gerak 30s linear infinite; }
 .jalur-blok { display: inline-flex; align-items: center; gap: 14px; padding-right: 14px; }
-.jalur-item { font-size: 14px; color: var(--text); }
-.jalur-item b { color: var(--accent); font-weight: 700; margin-right: 2px; }
-.jalur-sep { color: var(--accent); font-size: 12px; }
+.jalur-item { font-size: 14px; font-weight: 600; color: var(--text); }
+.jalur-item b { font-weight: 700; margin-right: 2px; }
+.jalur-sep { color: var(--dim); font-size: 12px; }
 @keyframes jalur-gerak { from { transform: translateX(var(--mula, 100%)); } to { transform: translateX(var(--akhir, -100%)); } }
 @media (prefers-reduced-motion: reduce) { .jalur-track { animation: none; transform: none; } }
 
