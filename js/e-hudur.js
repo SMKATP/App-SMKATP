@@ -6,6 +6,7 @@
   const TUJUAN = ['Cuti Rehat', 'Cuti Rehat Khas', 'Cuti Sakit', 'Cuti Tanpa Rekod', 'Urusan Rasmi',
     'Temu Janji Klinik/Hospital', 'Kebenaran Meninggalkan Pejabat', 'Lain-lain'];
   const PER_MUKA = 30;
+  const TAHUN_MULA = 2026; // tahun pertama e-Hudur; senarai tahun bertambah sendiri setiap tahun
   const pad = n => String(n).padStart(2, '0');
   const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const esc = s => ctx().esc(s);
@@ -391,7 +392,7 @@
       <div class="langsung"><span class="titik">LANGSUNG</span><span id="bk-masa">Memuatkan…</span>
         <button class="btn kecil lembut" id="bk-segar" type="button">Segar</button></div>
       <div class="bk-tapis">
-        <select class="input" id="bk-tahun" aria-label="Tahun">${[tahunIni - 1, tahunIni, tahunIni + 1].map(v => opsyen(v, v, v === y)).join('')}</select>
+        <select class="input" id="bk-tahun" aria-label="Tahun">${Array.from({ length: Math.max(tahunIni + 1 - TAHUN_MULA, 0) + 1 }, (_, i) => TAHUN_MULA + i).map(v => opsyen(v, v, v === y)).join('')}</select>
         <select class="input" id="bk-bulan" aria-label="Bulan">${BULAN.map((b, i) => opsyen(i + 1, b, i + 1 === m)).join('')}</select>
         <select class="input" id="bk-tarikh" aria-label="Tarikh">${opsiTarikh}</select>
         <button type="button" class="bk-reset" id="bk-reset" aria-label="Kembali ke hari ini" title="Kembali ke hari ini">✕</button>

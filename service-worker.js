@@ -1,6 +1,6 @@
 /* e-Hudur — service worker: cache fail app supaya boleh dibuka walaupun perlahan/luar talian.
    Permintaan ke Apps Script dan CDN TIDAK di-cache (data sentiasa dari server). */
-const VERSI = 'ehudur-v6';
+const VERSI = 'ehudur-v7';
 const FAIL_APP = [
   './', './index.html', './manifest.json',
   './css/style.css', './js/config.js', './js/api.js', './js/e-hudur.js', './js/event.js', './js/solat.js', './js/app.js',
