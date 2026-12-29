@@ -350,8 +350,9 @@
     $('#view').innerHTML = `
       <h2 class="tajuk">Profil</h2>
       <div class="kad" style="display:flex;gap:12px;align-items:center">
-        <div class="tarikh-kotak" style="background:var(--field)"><b>${esc((profil.nama || '?').charAt(0))}</b></div>
-        <div style="min-width:0"><div style="font-size:17px;font-weight:600">${esc(profil.nama)}</div><div class="muted">${esc(profil.jawatan || '')} · ${esc(profil.emel)}</div></div>
+        <div class="profil-gambar"><b>${esc((profil.nama || '?').charAt(0))}</b>${profil.gambar ? `<img id="gambar-profil" src="${esc(profil.gambar)}" alt="Gambar profil" referrerpolicy="no-referrer">` : ''}</div>
+        <div style="min-width:0"><div style="font-size:17px;font-weight:600">${esc(profil.nama)}</div><div class="muted">${esc(profil.jawatan || '')} · ${esc(profil.emel)}</div>
+          <div class="muted" id="gambar-ralat" style="color:var(--red)" hidden>Gambar tidak dapat dibuka. Tetapkan perkongsian fail di Google Drive kepada "Anyone with the link".</div></div>
       </div>
       <div class="label">Tema</div>
       <div class="kotak">
@@ -371,6 +372,8 @@
       </div>` : ''}
       <button class="btn bahaya" id="btn-keluar2">Log Keluar</button>`;
     document.querySelectorAll('input[name=tema]').forEach(r => r.onchange = () => pasangTema(r.value));
+    const gbr = $('#gambar-profil');
+    if (gbr) gbr.onerror = () => { gbr.remove(); const r = $('#gambar-ralat'); if (r) r.hidden = false; }; // kembali ke huruf nama
     $('#btn-keluar2').onclick = logKeluar;
     if (profil.isAdminApp) muatLantikan();
     if (profil.isAdmin) {

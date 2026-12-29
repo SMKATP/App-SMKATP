@@ -20,7 +20,7 @@ e-hudur/
 ## Langkah 1 — Google Sheet
 
 1. Salin Sheet sumber (App SMKATP) untuk sekolah baharu: **File > Make a copy**.
-2. Pastikan tab **DatabaseStaff** ada. Lajur penting: `Nama`, `Jawatan`, `Telefon`, `Emel 1`, `Emel 2`, `Role`, `Role2`, `Role3`, `Role4`.
+2. Pastikan tab **DatabaseStaff** ada. Lajur penting: `Gambar` (pautan gambar Google Drive, dikongsi "Anyone with the link"), `Nama`, `Jawatan`, `Telefon`, `Emel 1`, `Emel 2`, `Role`, `Role2`, `Role3`, `Role4`.
 3. Peranan admin ialah `Admin App`, `Admin` atau `Pentadbir` (huruf besar/kecil tidak penting).
 4. Tab `Kehadiran`, `Event`, `Takwim` dan `Tetapan` dicipta automatik oleh backend.
 5. Ambil **ID Sheet** dari URL: `docs.google.com/spreadsheets/d/<ID>/edit`.
