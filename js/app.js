@@ -148,7 +148,11 @@
   }
 
   window.addEventListener('hashchange', route);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) route(); });
+  // Jangan lukis semula Profil bila app kembali nampak: pemilih fail (gambar banner) menyebabkan
+  // halaman "hidden" lalu "visible", dan lukisan semula akan kosongkan pilihan fail.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && (location.hash || '#utama') !== '#profil') route();
+  });
 
   /* ---------- Menu sisi ---------- */
   function bukaMenu() { $('#drawer').classList.add('buka'); $('#overlay').classList.add('buka'); }
