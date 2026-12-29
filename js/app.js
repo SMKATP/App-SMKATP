@@ -385,7 +385,11 @@
         r.onerror = gagal;
         r.readAsDataURL(f);
       });
-      const r = await api.tulis('banner_muat_naik', { base64, mime: f.type, nama: f.name });
+      // Sesetengah telefon beri f.type kosong: tentukan jenis fail dari sambungan nama fail
+      const ext = (f.name.split('.').pop() || '').toLowerCase();
+      const mimeIkut = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
+      const mime = f.type || mimeIkut[ext] || 'image/jpeg';
+      const r = await api.tulis('banner_muat_naik', { base64, mime, nama: f.name });
       api.kosongkanCache();
       senaraiBannerAdmin(r.senarai);
       toast('Banner dimuat naik.');
