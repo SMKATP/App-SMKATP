@@ -86,10 +86,11 @@ gh api -X POST repos/USERNAME/e-hudur-smkaj/pages -f "source[branch]=main" -f "s
 | Daftar masuk diri sendiri | Ya | Ya |
 | Keberadaan | Ya | Ya |
 | Analisis Individu | Semua staf | Diri sendiri sahaja |
-| Buku Kehadiran | Semua staf | Diri sendiri sahaja |
+| Buku Kehadiran | Semua staf | Semua staf (tanpa lokasi GPS) |
 | Analisis Semua | Ya | Tidak |
 | Kemaskini Acara & Takwim | Ya | Lihat sahaja |
 | Muat naik / padam banner | Ya | Tidak |
+| Lantik Admin / Pentadbir (Profil) | Admin App sahaja | Tidak |
 
 ## Kemas kini data
 

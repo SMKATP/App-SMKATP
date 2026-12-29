@@ -14,7 +14,8 @@
 
   let peta = null;          // peta modal semasa
   let kaState = {};         // key-in admin: emel -> 'H' | 'L' | 'T'
-  let bukuState = { y: new Date().getFullYear(), m: new Date().getMonth() + 1, tarikh: '', data: null, pageIdx: 0 };
+  // tarikh: 'yyyy-mm-dd' atau 'semua' (sebulan). dipilih=false bermaksud ikut hari semasa.
+  let bukuState = { y: 0, m: 0, tarikh: '', dipilih: false, data: null, pageIdx: 0 };
 
   function fmtAmPm(hhmm) {
     if (!hhmm || hhmm === '-') return '-';
@@ -193,7 +194,7 @@
 
     document.querySelectorAll('[data-buka]').forEach(b => b.onclick = () => (b.dataset.buka === 'kh' ? bukaKehadiran() : bukaKeberadaan()));
 
-    ctx().api.swr('buku_' + bulan, 'buku', { bulan }, d => {
+    ctx().api.swr('saya_' + bulan, 'buku', { bulan, skop: 'saya' }, d => {
       const el = $('rekod-saya');
       if (el) {
         const saya = (d.rekod || []).filter(r => r.emel === p.emel && r.jenis !== '').slice().reverse();
@@ -201,7 +202,7 @@
           const info = catatanInfo(r);
           const kanan = r.jenis === 'Keberadaan'
             ? badge(info.tujuan || 'Keberadaan', 'rekod') + ` ${esc(info.perkara || '')}`
-            : (r.status ? badge(r.status, r.status === 'Lewat' ? 'lewat' : 'tepat') : '');
+            : (r.status ? badge(r.status, r.status === 'Lewat' ? 'lewat' : (r.status === 'Tak Hadir' ? 'belum' : 'tepat')) : '');
           return `<div class="baris"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><b>${esc(r.tarikh)}${r.tarikhTamat && r.tarikhTamat !== r.tarikh ? ' – ' + esc(r.tarikhTamat) : ''}</b>${kanan}</div><div class="muted">${esc(r.jenis)} · ${esc(r.masa || '-')} · ${esc(r.lokasi)}</div></div>`;
         }).join('') : '<div class="baris muted">Tiada rekod.</div>';
       }
@@ -222,7 +223,7 @@
     ctx().api.swr('buku_' + bulan, 'buku', { bulan }, d => {
       kaState = {};
       (d.rekod || []).filter(r => r.tarikh === tarikh && r.jenis === 'Masuk' && r.status)
-        .forEach(r => { kaState[r.emel] = r.status === 'Lewat' ? 'L' : 'H'; });
+        .forEach(r => { kaState[r.emel] = r.status === 'Lewat' ? 'L' : (r.status === 'Tak Hadir' ? 'T' : 'H'); });
       paparKeyIn(d.roster || []);
     }).catch(e => ctx().toast(e.message));
   }
@@ -277,7 +278,7 @@
     const m = maps.masuk.get(emel + '|' + dk) || null;
     const k = maps.keber.get(emel + '|' + dk) || null;
     if (m) {
-      let catatan = m.status === 'Lewat' ? badge('LEWAT', 'lewat') : badge('TEPAT MASA', 'tepat');
+      let catatan = m.status === 'Lewat' ? badge('LEWAT', 'lewat') : m.status === 'Tak Hadir' ? badge('TIDAK HADIR', 'belum') : badge('TEPAT MASA', 'tepat');
       if (k) {
         catatan += ` ${badge(k.tujuan || 'Keberadaan', 'rekod')} ${esc(k.perkara || '')}`;
         if (k.masaMula || k.masaTamat) catatan += ` <span class="eh-muted">(${fmtAmPm(k.masaMula)} – ${fmtAmPm(k.masaTamat)})</span>`;
@@ -290,16 +291,13 @@
         catatan: badge('REKOD KEBERADAAN', 'rekod') + ` <b>[${esc(k.tujuan || '')}]</b> ${esc(k.perkara || '')}`
       };
     }
-    return { masa: '-', catatan: badge('TIDAK / BELUM MENGISI e-Hudur', 'belum') };
+    return { masa: '-', catatan: badge('TIDAK / BELUM MENGISI E-HUDUR', 'belum') };
   }
 
   function susunRoster(list) {
-    // Anggota sokongan (jawatan ada "PEMBANTU") diletak selepas guru/pentadbir — sama seperti SMASRA
-    return list.slice().sort((a, b) => {
-      const as = String(a.jawatan || '').toUpperCase().indexOf('PEMBANTU') !== -1;
-      const bs = String(b.jawatan || '').toUpperCase().indexOf('PEMBANTU') !== -1;
-      return as === bs ? 0 : (as ? 1 : -1);
-    });
+    // Guru/pentadbir dahulu, kemudian AKP (kategori ditentukan di server)
+    const akp = x => (x.kategori === 'AKP' ? 1 : 0);
+    return list.slice().sort((a, b) => akp(a) - akp(b));
   }
 
   function bangunMuka(d) {
@@ -307,7 +305,7 @@
     const maps = petaBuku(d.rekod || [], bulan);
     const roster = susunRoster(d.roster || []);
     const tahun = +bulan.slice(0, 4), bln = +bulan.slice(5, 7);
-    const senaraiTarikh = bukuState.tarikh
+    const senaraiTarikh = bukuState.tarikh !== 'semua'
       ? [bukuState.tarikh]
       : Array.from({ length: new Date(tahun, bln, 0).getDate() }, (_, i) => `${bulan}-${pad(i + 1)}`);
     const muka = [];
@@ -321,14 +319,9 @@
   }
 
   function paparBuku() {
-    const muka = bukuState.data ? bangunMuka(bukuState.data) : [];
     const el = $('bk-kandungan');
-    if (!el) return;
-    if (!muka.length) {
-      el.innerHTML = '<div class="baris muted">Tiada data untuk tempoh ini.</div>';
-      $('bk-kira').textContent = '';
-      return;
-    }
+    if (!el || !bukuState.data) return;
+    const muka = bangunMuka(bukuState.data);
     if (bukuState.pageIdx >= muka.length) bukuState.pageIdx = muka.length - 1;
     const p = muka[bukuState.pageIdx];
     const [yy, mm, dd] = p.dk.split('-');
@@ -338,55 +331,92 @@
       return `<tr><td>${pad(p.mula + i)}</td><td class="bk-nama">${esc(s.nama)}</td><td>${esc(s.jawatan)}</td><td>${esc(r.masa)}</td><td>${r.catatan}</td></tr>`;
     }).join('');
     el.innerHTML = `
-      <div class="eh-muka-label">${label}</div>
-      <div class="jadual-wrap"><table class="bk"><thead><tr><th>Bil</th><th>Nama</th><th>Jawatan</th><th>Masa</th><th>Catatan</th></tr></thead>
-        <tbody>${baris || '<tr><td colspan="5" class="muted">Tiada staf.</td></tr>'}</tbody></table></div>`;
-    $('bk-kira').textContent = `${bukuState.pageIdx + 1} / ${muka.length}`;
-    $('bk-prev').disabled = bukuState.pageIdx === 0;
-    $('bk-next').disabled = bukuState.pageIdx >= muka.length - 1;
+      <div class="kad bk-kad">
+        <div class="bk-label">${label}</div>
+        <table class="bk"><thead><tr><th>Bil</th><th>Nama Staf</th><th>Jawatan</th><th>Masa Masuk</th><th>Catatan</th></tr></thead>
+          <tbody>${baris || '<tr><td colspan="5" class="muted">Tiada staf.</td></tr>'}</tbody></table>
+      </div>
+      ${muka.length > 1 ? `<div class="eh-muka-nav">
+        <button class="btn lembut kecil" id="bk-prev" type="button">‹ Sebelum</button>
+        <span class="muted">${bukuState.pageIdx + 1} / ${muka.length}</span>
+        <button class="btn lembut kecil" id="bk-next" type="button">Seterusnya ›</button>
+      </div>` : ''}`;
+    if (muka.length > 1) {
+      const pergi = n => { bukuState.pageIdx += n; paparBuku(); window.scrollTo(0, 0); };
+      $('bk-prev').disabled = bukuState.pageIdx === 0;
+      $('bk-next').disabled = bukuState.pageIdx >= muka.length - 1;
+      $('bk-prev').onclick = () => pergi(-1);
+      $('bk-next').onclick = () => pergi(1);
+    }
+  }
+
+  function masaKini() {
+    const d = new Date(), h = d.getHours();
+    return `${pad((h % 12) || 12)}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${h < 12 ? 'PG' : 'PTG'}`;
+  }
+
+  // Muat data bulan dipilih tanpa melukis semula penapis (juga dipanggil automatik setiap minit)
+  function bukuSegar() {
+    const bulan = `${bukuState.y}-${pad(bukuState.m)}`;
+    return ctx().api.swr('buku_' + bulan, 'buku', { bulan }, (d, dariCache) => {
+      if (bulan !== `${bukuState.y}-${pad(bukuState.m)}`) return; // pengguna sudah tukar bulan
+      if (!d.roster) return;
+      bukuState.data = d;
+      paparBuku();
+      if (!dariCache && $('bk-masa')) $('bk-masa').textContent = `Dikemaskini: ${masaKini()}`;
+    }).catch(e => {
+      const el = $('bk-kandungan');
+      if (el && !bukuState.data) el.innerHTML = `<div class="kad"><b>Gagal baca Buku Kehadiran</b><div class="muted">${esc(e.message)}</div></div>`;
+      else ctx().toast(e.message);
+    });
   }
 
   function buku() {
-    const y = new Date().getFullYear();
-    const opsiTahun = [y - 1, y, y + 1].map(v => `<option value="${v}" ${v === bukuState.y ? 'selected' : ''}>${v}</option>`).join('');
-    const opsiBulan = BULAN.map((b, i) => `<option value="${i + 1}" ${i + 1 === bukuState.m ? 'selected' : ''}>${b}</option>`).join('');
+    if (!bukuState.dipilih) { // lalai: hari semasa
+      bukuState.tarikh = ctx().hariIni();
+      bukuState.y = +bukuState.tarikh.slice(0, 4);
+      bukuState.m = +bukuState.tarikh.slice(5, 7);
+      bukuState.pageIdx = 0;
+    }
+    const { y, m } = bukuState;
+    const tahunIni = new Date().getFullYear();
+    const opsyen = (v, teks, pilih) => `<option value="${v}" ${pilih ? 'selected' : ''}>${teks}</option>`;
+    const bilHari = new Date(y, m, 0).getDate();
+    const opsiTarikh = opsyen('semua', 'Semua tarikh', bukuState.tarikh === 'semua') + Array.from({ length: bilHari }, (_, i) => {
+      const dk = `${y}-${pad(m)}-${pad(i + 1)}`;
+      return opsyen(dk, `${pad(i + 1)}/${pad(m)}/${y}`, dk === bukuState.tarikh);
+    }).join('');
     $('view').innerHTML = `
       ${ctx().tabKh('buku')}
-      <h2 class="tajuk">Buku Kehadiran</h2>
-      <div class="kotak">
-        <div class="baris eh-baris-tapis">
-          <select class="input" id="bk-tahun">${opsiTahun}</select>
-          <select class="input" id="bk-bulan">${opsiBulan}</select>
-          <input type="date" class="input" id="bk-tarikh" value="${bukuState.tarikh}">
-        </div>
-        <div class="baris muted">${ctx().profil.isAdmin ? 'Admin: semua staf dipaparkan.' : 'Anda hanya boleh melihat rekod sendiri.'}</div>
+      <div class="langsung"><span class="titik">LANGSUNG</span><span id="bk-masa">Memuatkan…</span>
+        <button class="btn kecil lembut" id="bk-segar" type="button">Segar</button></div>
+      <div class="bk-tapis">
+        <select class="input" id="bk-tahun" aria-label="Tahun">${[tahunIni - 1, tahunIni, tahunIni + 1].map(v => opsyen(v, v, v === y)).join('')}</select>
+        <select class="input" id="bk-bulan" aria-label="Bulan">${BULAN.map((b, i) => opsyen(i + 1, b, i + 1 === m)).join('')}</select>
+        <select class="input" id="bk-tarikh" aria-label="Tarikh">${opsiTarikh}</select>
+        <button type="button" class="bk-reset" id="bk-reset" aria-label="Kembali ke hari ini" title="Kembali ke hari ini">✕</button>
       </div>
-      <div class="eh-muka-nav">
-        <button class="btn lembut" id="bk-prev" type="button">‹ Sebelum</button>
-        <span id="bk-kira" class="muted"></span>
-        <button class="btn lembut" id="bk-next" type="button">Seterusnya ›</button>
-      </div>
-      <div id="bk-kandungan"><div class="baris muted">Memuatkan…</div></div>`;
+      <div id="bk-kandungan"><div class="kad muted">Memuatkan…</div></div>`;
 
-    const muatSemula = () => {
-      bukuState.y = +$('bk-tahun').value;
-      bukuState.m = +$('bk-bulan').value;
-      bukuState.tarikh = $('bk-tarikh').value;
-      if (bukuState.tarikh) {
-        bukuState.y = +bukuState.tarikh.slice(0, 4);
-        bukuState.m = +bukuState.tarikh.slice(5, 7);
-      }
-      bukuState.pageIdx = 0;
-      const bulan = `${bukuState.y}-${pad(bukuState.m)}`;
-      ctx().api.swr('buku_' + bulan, 'buku', { bulan }, d => { bukuState.data = d; paparBuku(); })
-        .catch(e => ctx().toast(e.message));
+    const pilih = tarikh => { bukuState.tarikh = tarikh; bukuState.dipilih = true; bukuState.pageIdx = 0; };
+    const tukarBulan = () => {
+      const yy = +$('bk-tahun').value, mm = +$('bk-bulan').value;
+      const hari = Math.min(+bukuState.tarikh.slice(8, 10) || 1, new Date(yy, mm, 0).getDate());
+      pilih(bukuState.tarikh === 'semua' ? 'semua' : `${yy}-${pad(mm)}-${pad(hari)}`);
+      Object.assign(bukuState, { y: yy, m: mm, data: null });
+      buku();
     };
-    $('bk-tahun').onchange = muatSemula;
-    $('bk-bulan').onchange = () => { $('bk-tarikh').value = ''; muatSemula(); };
-    $('bk-tarikh').onchange = muatSemula;
-    $('bk-prev').onclick = () => { bukuState.pageIdx = Math.max(0, bukuState.pageIdx - 1); paparBuku(); };
-    $('bk-next').onclick = () => { bukuState.pageIdx += 1; paparBuku(); };
-    muatSemula();
+    $('bk-tahun').onchange = tukarBulan;
+    $('bk-bulan').onchange = tukarBulan;
+    $('bk-tarikh').onchange = () => { pilih($('bk-tarikh').value); paparBuku(); };
+    $('bk-reset').onclick = () => { bukuState.dipilih = false; bukuState.data = null; buku(); };
+    $('bk-segar').onclick = async () => {
+      const b = $('bk-segar');
+      b.disabled = true;
+      await bukuSegar();
+      b.disabled = false;
+    };
+    bukuSegar();
   }
 
   /* ---------- Analisis e-Hudur: Harian (admin, semua staf + peta) & Individu ---------- */
@@ -420,7 +450,7 @@
     if (!p.isAdmin) anSub = 'individu';
     if (!anTarikh) anTarikh = ctx().hariIni();
     if (!anBulan) anBulan = ctx().bulanIni();
-    if (!anEmel) anEmel = p.emel;
+    if (!anEmel || !p.isAdmin) anEmel = p.emel; // bukan admin/pentadbir: diri sendiri sahaja
     const subBar = p.isAdmin ? `<div class="eh-subbar">
         <button type="button" class="${anSub === 'harian' ? 'aktif' : ''}" data-sub="harian">Harian</button>
         <button type="button" class="${anSub === 'individu' ? 'aktif' : ''}" data-sub="individu">Individu</button></div>` : '';
@@ -531,5 +561,5 @@
     }).join('') : '<div class="baris muted">Tiada rekod untuk bulan ini.</div>';
   }
 
-  window.ehErks = { kehadiran, buku, analisis, bukaKehadiran };
+  window.ehErks = { kehadiran, buku, bukuSegar, analisis, bukaKehadiran };
 })();

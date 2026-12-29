@@ -61,6 +61,7 @@ img { max-width: 100%; }
 .topbar-logo { width: 46px; height: 46px; object-fit: contain; flex-shrink: 0; }
 .topbar-teks { min-width: 0; flex: 1; }
 .topbar-sekolah { font-size: clamp(15px, 4.6vw, 20px); font-weight: 800; letter-spacing: .2px; line-height: 1.15; white-space: nowrap; }
+.topbar-sub { font-size: clamp(8px, 2.35vw, 11px); color: var(--dim); margin-top: 3px; letter-spacing: .5px; text-transform: uppercase; white-space: nowrap; }
 .topbar-guru { font-size: 13px; color: var(--dim); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topbar-jam { font-size: 13px; font-weight: 600; color: var(--dim); font-variant-numeric: tabular-nums; flex-shrink: 0; }
 
@@ -229,8 +230,9 @@ h2.tajuk { margin: 4px 0 0; font-size: 28px; font-weight: 700; letter-spacing: -
 .tarikh-kotak small { font-size: 11px; font-weight: 600; text-transform: uppercase; }
 
 /* ---------- Tab bar (Kehadiran / Acara) ---------- */
+.bahagian { font-size: 15px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; margin-top: 4px; }
 .tab-switch { display: flex; gap: 6px; background: var(--field); padding: 4px; border-radius: 12px; margin: 0 0 4px; }
-.tab-btn { flex: 1; text-align: center; padding: 8px 6px; border-radius: 9px; color: var(--text); font-size: 14px; font-weight: 600; text-decoration: none; border: 0; background: transparent; cursor: pointer; }
+.tab-btn { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px 6px; border-radius: 9px; color: var(--text); font-size: 14px; font-weight: 600; text-decoration: none; border: 0; background: transparent; cursor: pointer; }
 .tab-btn.active { background: var(--card); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 .eh-subbar { display: flex; gap: 6px; background: var(--field); padding: 4px; border-radius: 10px; }
 .eh-subbar button { flex: 1; border: 0; background: transparent; padding: 7px; border-radius: 8px; color: var(--text); font-weight: 600; cursor: pointer; }
@@ -280,6 +282,8 @@ h2.tajuk { margin: 4px 0 0; font-size: 28px; font-weight: 700; letter-spacing: -
 .metrik .kad.biru b { color: var(--accent); }
 .metrik .kad.merah b { color: var(--red); }
 .kad-kategori h3 { margin: 0 0 8px; font-size: 15px; font-weight: 700; }
+/* z-index 0 + isolation: lapisan Leaflet (z-index hingga 1000) kekal di dalam peta, tidak menutup header/navigasi */
+.peta-besar, .peta-kecil { position: relative; z-index: 0; isolation: isolate; }
 .peta-besar { height: 300px; border-radius: 16px; overflow: hidden; border: .5px solid var(--line); }
 .peta-kecil { height: 220px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); }
 .staf-status { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -288,18 +292,33 @@ h2.tajuk { margin: 4px 0 0; font-size: 28px; font-weight: 700; letter-spacing: -
 /* Key-in H / L / T */
 .seg { display: flex; gap: 4px; flex-shrink: 0; }
 .seg button { min-width: 38px; padding: 6px 0; border: 0; background: var(--field); color: var(--text); border-radius: 10px; font-weight: 600; cursor: pointer; }
+.lantik-baris { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-bottom: .5px solid var(--line); }
+.lantik-baris:last-child { border-bottom: 0; }
+.lantik-baris .teks { min-width: 0; font-size: 14px; }
+.lantik-baris .seg button { padding: 9px 10px; font-size: 13px; }
+.seg button:disabled { opacity: .5; }
 .seg button.aktif { background: var(--accent); color: #fff; }
 
 /* ---------- Buku Kehadiran ---------- */
-.jadual-wrap { overflow-x: auto; background: var(--card); border-radius: 16px; padding: 6px 10px; box-shadow: var(--shadow); }
-table.bk { border-collapse: collapse; width: 100%; min-width: 460px; }
-table.bk th, table.bk td { padding: 9px 6px; font-size: 13px; text-align: left; border-bottom: .5px solid var(--line); vertical-align: middle; }
-table.bk th { font-size: 11px; color: var(--dim); text-transform: uppercase; }
+.bk-tapis { display: grid; grid-template-columns: 1fr 1.25fr 1.45fr 40px; gap: 6px; }
+.bk-tapis .input { background: var(--card); box-shadow: var(--shadow); padding: 11px 8px; font-size: 14px; min-width: 0; }
+.bk-reset { border: 0; border-radius: 10px; background: var(--card); color: var(--red); font-size: 15px; cursor: pointer; box-shadow: var(--shadow); }
+.bk-kad { padding: 14px 10px 6px; }
+.bk-label { font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; border-left: 4px solid var(--accent); padding: 3px 0 3px 10px; margin: 0 0 10px 2px; }
+/* Lebar lajur tetap: semua 5 lajur muat pada skrin telefon tanpa skrol ke sisi */
+table.bk { border-collapse: collapse; width: 100%; table-layout: fixed; }
+table.bk th, table.bk td { padding: 9px 3px; font-size: 11.5px; line-height: 1.35; text-align: left; border-bottom: .5px solid var(--line); vertical-align: top; overflow-wrap: break-word; }
+table.bk th { font-size: 10px; color: var(--dim); text-transform: uppercase; background: var(--field); vertical-align: middle; }
+table.bk th:nth-child(1) { width: 8%; } table.bk th:nth-child(2) { width: 29%; } table.bk th:nth-child(3) { width: 25%; }
+table.bk th:nth-child(4) { width: 14%; } table.bk th:nth-child(5) { width: 24%; }
+table.bk td:nth-child(3) { font-size: 10.5px; }
+table.bk tr:last-child td { border-bottom: 0; }
+table.bk .eh-badge { white-space: normal; font-size: 9px; line-height: 1.3; padding: 4px 6px; border-radius: 8px; border: 1px solid currentColor; background: transparent; }
+table.bk .eh-tepat { color: var(--t-kurikulum); } table.bk .eh-lewat { color: var(--t-hem); }
+table.bk .eh-rekod { color: var(--t-pengurusan); } table.bk .eh-belum { color: var(--t-cuti-umum); }
+@media (min-width: 600px) { table.bk th, table.bk td, table.bk td:nth-child(3) { font-size: 14px; padding: 10px 8px; } table.bk th { font-size: 12px; } table.bk .eh-badge { font-size: 11px; } }
 .bk-nama { font-weight: 600; }
 .eh-muka-nav { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.eh-muka-label { font-weight: 700; margin: 6px 2px; }
-.eh-baris-tapis { display: flex; gap: 6px; flex-wrap: wrap; }
-.eh-baris-tapis .input { flex: 1; min-width: 110px; }
 .eh-baris-tarikh { display: flex; justify-content: space-between; align-items: center; }
 .eh-baris-staf { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 
@@ -331,3 +350,12 @@ table.bk th { font-size: 11px; color: var(--dim); text-transform: uppercase; }
 /* ---------- Toast ---------- */
 .toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 14px; z-index: 70; opacity: 0; transition: opacity .25s; pointer-events: none; max-width: 90vw; text-align: center; }
 .toast.buka { opacity: 1; }
+
+/* Telefon kecil */
+@media (max-width: 379px) {
+  table.bk .eh-badge { font-size: 8px; padding: 3px 4px; letter-spacing: 0; }
+  table.bk th { font-size: 8.8px; } table.bk td:nth-child(3) { font-size: 9.5px; }
+  .bk-tapis { grid-template-columns: 1fr 1.25fr 1.5fr 32px; gap: 4px; } .bk-tapis .input { font-size: 12px; padding: 11px 3px; }
+  .topbar { gap: 8px; } .topbar-logo { width: 38px; height: 38px; } .topbar-jam { font-size: 11px; } .topbar-sub { letter-spacing: .2px; }
+}
+@media (max-width: 345px) { .topbar-jam { font-size: 10px; } .topbar-sekolah { font-size: 14px; } .topbar-sub { font-size: 7.5px; letter-spacing: 0; } table.bk th, table.bk td { padding-left: 2px; padding-right: 2px; font-size: 10px; } table.bk td:nth-child(3) { font-size: 8.5px; } table.bk th { font-size: 8px; } .bk-tapis .input { font-size: 11px; padding: 11px 0; } table.bk .eh-badge { font-size: 7.5px; padding: 3px; } }

@@ -126,9 +126,9 @@
   const TAJUK_AKAN = { laporan: 'Laporan' };
 
   /* Bar tab Kehadiran: e-Hudur | Analisis e-Hudur | Buku Kehadiran */
-  const TAB_KH = [['kehadiran', 'e-Hudur'], ['analisis', 'Analisis e-Hudur'], ['buku', 'Buku Kehadiran']];
+  const TAB_KH = [['kehadiran', 'e-Hudur'], ['analisis', 'Analisis e‑Hudur'], ['buku', 'Buku Kehadiran']];
   function tabKh(aktif) {
-    return `<div class="tab-switch">${TAB_KH.map(([k, l]) =>
+    return `<div class="bahagian">Kehadiran Staf</div><div class="tab-switch">${TAB_KH.map(([k, l]) =>
       `<a href="#${k}" class="tab-btn ${k === aktif ? 'active' : ''}">${l}</a>`).join('')}</div>`;
   }
 
@@ -144,6 +144,7 @@
     window.scrollTo(0, 0);
     try { PAPARAN[r](); }
     catch (e) { $('#view').innerHTML = `<div class="kad muted">Ralat memuatkan halaman: ${esc(e.message)}</div>`; }
+    if (r === 'buku') autoTimer = setInterval(() => window.ehErks.bukuSegar(), 60000);
     if (AUTO_SEGAR.includes(r)) autoTimer = setInterval(() => PAPARAN[r](), 60000); // segar data langsung
   }
 
@@ -296,7 +297,7 @@
     const tj = $('#rk-tajuk');
     if (tj) tj.textContent = `${BULAN_PENUH[m - 1]} ${y}`;
     $('#rk-next').disabled = bulan >= bulanIni();
-    api.swr('buku_' + bulan, 'buku', { bulan }, d => {
+    api.swr('saya_' + bulan, 'buku', { bulan, skop: 'saya' }, d => {
       const rekod = d.rekod || [];
       if (bulan === bulanIni()) statusHari(rekod);
       else { const s = $('#status-hari'); if (s) s.textContent = ''; const b = $('#btn-masuk'); if (b) b.hidden = true; }
@@ -362,13 +363,52 @@
         <div style="margin-top:10px"><input type="file" id="fail-banner" accept="image/*" class="input"></div>
         <div class="muted" style="margin-top:6px">Saiz disyorkan 1500×500 px, maksimum 2MB. Jika tiada banner, ruangan banner disembunyikan.</div>
       </div>` : ''}
+      ${profil.isAdminApp ? `<div class="label">Lantik Admin / Pentadbir</div>
+      <div class="kad">
+        <input type="search" class="input" id="lantik-cari" placeholder="Cari nama staf" aria-label="Cari nama staf" autocomplete="off">
+        <div class="muted" style="margin-top:8px">Admin dan pentadbir boleh lihat analisis semua staf, key-in kehadiran, urus event dan banner.</div>
+        <div id="lantik-senarai" style="margin-top:6px"><div class="muted">Memuatkan…</div></div>
+      </div>` : ''}
       <button class="btn bahaya" id="btn-keluar2">Log Keluar</button>`;
     document.querySelectorAll('input[name=tema]').forEach(r => r.onchange = () => pasangTema(r.value));
     $('#btn-keluar2').onclick = logKeluar;
+    if (profil.isAdminApp) muatLantikan();
     if (profil.isAdmin) {
       $('#fail-banner').onchange = muatNaikBanner;
       api.swr('banner', 'banner', {}, d => senaraiBannerAdmin(d.senarai || [])).catch(() => {});
     }
+  }
+
+  /* Lantikan Admin / Pentadbir (admin app sahaja; server juga menyemak) */
+  let stafLantik = [];
+  function muatLantikan() {
+    $('#lantik-cari').oninput = paparLantikan;
+    api.baca('peranan_senarai').then(d => { stafLantik = d.staf || []; paparLantikan(); })
+      .catch(e => { const el = $('#lantik-senarai'); if (el) el.innerHTML = `<div class="muted">${esc(e.message)}</div>`; });
+  }
+  function paparLantikan() {
+    const el = $('#lantik-senarai');
+    if (!el) return;
+    const q = $('#lantik-cari').value.trim().toLowerCase();
+    // Tanpa carian: papar yang sudah dilantik. Dengan carian: semua staf yang sepadan.
+    const list = stafLantik.filter(s => (q ? s.nama.toLowerCase().includes(q) : (s.adminApp || s.admin || s.pentadbir)));
+    el.innerHTML = list.map(s => `<div class="lantik-baris">
+        <div class="teks"><b>${esc(s.nama)}</b><div class="muted">${esc(s.jawatan)}${s.adminApp ? ' · Admin App' : ''}</div></div>
+        <div class="seg">${[['admin', 'Admin'], ['pentadbir', 'Pentadbir']].map(([k, t]) =>
+          `<button type="button" class="${s[k] ? 'aktif' : ''}" aria-pressed="${!!s[k]}" data-lantik="${k}" data-emel="${esc(s.emel)}">${t}</button>`).join('')}</div>
+      </div>`).join('') || `<div class="muted" style="padding:8px 0">${q ? 'Tiada staf dengan nama itu.' : 'Belum ada lantikan. Cari nama staf untuk melantik.'}</div>`;
+    el.querySelectorAll('[data-lantik]').forEach(b => b.onclick = async () => {
+      const s = stafLantik.find(x => x.emel === b.dataset.emel);
+      const k = b.dataset.lantik, aktif = !s[k], nama = k === 'admin' ? 'Admin' : 'Pentadbir';
+      if (!confirm(aktif ? `Lantik ${s.nama} sebagai ${nama}?` : `Buang lantikan ${nama} bagi ${s.nama}?`)) return;
+      el.querySelectorAll('button').forEach(x => { x.disabled = true; });
+      try {
+        const r = await api.tulis('peranan_simpan', { emel: s.emel, peranan: k, aktif });
+        stafLantik = r.staf;
+        toast(aktif ? `${s.nama} dilantik sebagai ${nama}.` : `Lantikan ${nama} dibuang.`);
+      } catch (e) { toast(e.message); }
+      paparLantikan();
+    });
   }
 
   function senaraiBannerAdmin(list) {

@@ -1,6 +1,6 @@
 /* e-Hudur — service worker: cache fail app supaya boleh dibuka walaupun perlahan/luar talian.
    Permintaan ke Apps Script dan CDN TIDAK di-cache (data sentiasa dari server). */
-const VERSI = 'ehudur-v4';
+const VERSI = 'ehudur-v5';
 const FAIL_APP = [
   './', './index.html', './manifest.json',
   './css/style.css', './js/config.js', './js/api.js', './js/e-hudur.js', './js/event.js', './js/solat.js', './js/app.js',
@@ -26,7 +26,7 @@ self.addEventListener('fetch', (e) => {
   // Rangkaian dahulu (elak fail lama bercampur dengan fail baharu); cache hanya bila offline
   e.respondWith(
     fetch(e.request).then((resp) => {
-      if (resp && resp.ok) caches.open(VERSI).then((c) => c.put(e.request, resp.clone()));
+      if (resp && resp.ok) { const salinan = resp.clone(); caches.open(VERSI).then((c) => c.put(e.request, salinan)); }
       return resp;
     }).catch(() => caches.match(e.request))
   );

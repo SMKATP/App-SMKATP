@@ -46,7 +46,7 @@
       const c = localStorage.getItem(CACHE_PREFIX + key);
       if (c) { try { onData(JSON.parse(c), true); } catch (e) {} }
       const data = await api.baca(action, params);
-      localStorage.setItem(CACHE_PREFIX + key, JSON.stringify(data));
+      try { localStorage.setItem(CACHE_PREFIX + key, JSON.stringify(data)); } catch (e) { /* storan penuh: papar data tanpa cache */ }
       onData(data, false);
       return data;
     },
